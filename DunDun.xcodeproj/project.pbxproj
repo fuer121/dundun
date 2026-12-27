@@ -1,0 +1,556 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		060D764058103B6775AE3147 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8FC70AD2FE599C1FCEC805C7 /* PrivacyInfo.xcprivacy */; };
+		0C3ACCBD026A7A3E58A59E17 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA5C6021E760367B80780CAA /* AccountView.swift */; };
+		151CA741E964BA0453CC8EE7 /* WeChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67FB7EE6ABA4F87AFE574E9A /* WeChat.swift */; };
+		1B9C50A387D9510133E01E90 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FA000A3C07B3E32E1472D1CA /* Assets.xcassets */; };
+		21FCE71347DDABC4553F28DE /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07FFB91D01360C141DE87167 /* Components.swift */; };
+		240BDC62DC43274914178BE4 /* Workout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 829AE05CAABF83F2A559BE3F /* Workout.swift */; };
+		254E3F670122B31425A1E4CC /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21CC6BC5E4C420F716608F37 /* Palette.swift */; };
+		27E0A76EA4E1797448C12556 /* Workout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 829AE05CAABF83F2A559BE3F /* Workout.swift */; };
+		294626F9003315FDE27D1049 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21CC6BC5E4C420F716608F37 /* Palette.swift */; };
+		2BB9D9D0BB224A985156860D /* DunDunWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A2DF28D05F8B832A579C6AFC /* DunDunWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		37C8C3E72BA34B7B3D102AE4 /* Sheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A78C2AEAA7EF552BE82C81E4 /* Sheets.swift */; };
+		4DD929A5C638FEAAB592CFC9 /* WatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3C8B233304119CD7264D26C /* WatchApp.swift */; };
+		57C2F6BB641E6CEF7E9F9819 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5B21361C8F8B86CE95BE1C6 /* Dashboard.swift */; };
+		635E2F29FA82191D64F3D616 /* MotionDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79E368CA14360ADEC76A75B7 /* MotionDetector.swift */; };
+		68B40E561D1A2B7CA1B83D3F /* AccountArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3D40A49B08DBE2122FFB857 /* AccountArchive.swift */; };
+		6AACC342FEECF0A5FEAE66FC /* TrainingCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85A3A3E5151B6D43F5BD165C /* TrainingCalendar.swift */; };
+		76440CF08F03A22A37140556 /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59672B8B4735CEB980240E6C /* WorkoutStore.swift */; };
+		7BCE2DBB6F54605265163584 /* FriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC984C2D1739599B06118615 /* FriendsView.swift */; };
+		8ACB9B976CF3F61BA67FBE2B /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59672B8B4735CEB980240E6C /* WorkoutStore.swift */; };
+		985EEC5B8620ACCF2CA85634 /* WorkoutController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F5A824DACB0413AB89CEC2F /* WorkoutController.swift */; };
+		B409571E3C9F82823F6293DE /* MotionDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79E368CA14360ADEC76A75B7 /* MotionDetector.swift */; };
+		B966C3EC5576AE87DD454CA8 /* Accounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34F26B42A3CD7DE061064EB9 /* Accounts.swift */; };
+		C05363D4EA88E9A3F0B86EC5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 91F584FB6873A2E88AC0F6B2 /* PrivacyInfo.xcprivacy */; };
+		C6ABACC02CBE4670A50160AE /* DailySummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AFBF450F1592F8F6A70847F /* DailySummary.swift */; };
+		D998D7DA7A9797E3056272FC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FF731FF9F81F04C4B612DE4D /* Assets.xcassets */; };
+		E772A9CCF4A44237A22AFF23 /* AccountArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3D40A49B08DBE2122FFB857 /* AccountArchive.swift */; };
+		F5829228F5B256BDF03135F5 /* PhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCF389459FAD59A1ECE2A255 /* PhoneApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		CF6FF40B2DB810A6EAD57EDA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1E6E1ACA71C38DABE1112DA9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E34B292E4362D7D3773BBF89;
+			remoteInfo = DunDunWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C1781797C8613A9E7E4792B7 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				2BB9D9D0BB224A985156860D /* DunDunWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		07FFB91D01360C141DE87167 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		0AFBF450F1592F8F6A70847F /* DailySummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailySummary.swift; sourceTree = "<group>"; };
+		21CC6BC5E4C420F716608F37 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
+		2836489F8F5F9804502A18FA /* DunDun.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = DunDun.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		34F26B42A3CD7DE061064EB9 /* Accounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts.swift; sourceTree = "<group>"; };
+		4D9932EA6D2A36B8A0BD1F2C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		59672B8B4735CEB980240E6C /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
+		67FB7EE6ABA4F87AFE574E9A /* WeChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeChat.swift; sourceTree = "<group>"; };
+		79E368CA14360ADEC76A75B7 /* MotionDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionDetector.swift; sourceTree = "<group>"; };
+		829AE05CAABF83F2A559BE3F /* Workout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workout.swift; sourceTree = "<group>"; };
+		85A3A3E5151B6D43F5BD165C /* TrainingCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingCalendar.swift; sourceTree = "<group>"; };
+		8FC70AD2FE599C1FCEC805C7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		91F584FB6873A2E88AC0F6B2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		9F5A824DACB0413AB89CEC2F /* WorkoutController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutController.swift; sourceTree = "<group>"; };
+		A2DF28D05F8B832A579C6AFC /* DunDunWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DunDunWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A3D40A49B08DBE2122FFB857 /* AccountArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountArchive.swift; sourceTree = "<group>"; };
+		A78C2AEAA7EF552BE82C81E4 /* Sheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sheets.swift; sourceTree = "<group>"; };
+		BCF389459FAD59A1ECE2A255 /* PhoneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneApp.swift; sourceTree = "<group>"; };
+		C3C8B233304119CD7264D26C /* WatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchApp.swift; sourceTree = "<group>"; };
+		C5B21361C8F8B86CE95BE1C6 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
+		C866921667F14C7F31F0FC70 /* WechatBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WechatBridge.h; sourceTree = "<group>"; };
+		D0CA9AA5140DDD1B7A278750 /* DunDun.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DunDun.entitlements; sourceTree = "<group>"; };
+		DC984C2D1739599B06118615 /* FriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsView.swift; sourceTree = "<group>"; };
+		FA000A3C07B3E32E1472D1CA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		FA5C6021E760367B80780CAA /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
+		FF731FF9F81F04C4B612DE4D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		125E1C75C0F94CBED3080478 = {
+			isa = PBXGroup;
+			children = (
+				2B296481408D950C13F6D30C /* Core */,
+				FCC9E05903FA37E0469B4ABB /* Phone */,
+				622A0C4672621F09B7D9927D /* Shared */,
+				E3DC393492AF49CA42B1727C /* Watch */,
+				FA7090460F5C1FF748C37B15 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		2B296481408D950C13F6D30C /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				A3D40A49B08DBE2122FFB857 /* AccountArchive.swift */,
+				79E368CA14360ADEC76A75B7 /* MotionDetector.swift */,
+				829AE05CAABF83F2A559BE3F /* Workout.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		622A0C4672621F09B7D9927D /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				21CC6BC5E4C420F716608F37 /* Palette.swift */,
+				59672B8B4735CEB980240E6C /* WorkoutStore.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		E3DC393492AF49CA42B1727C /* Watch */ = {
+			isa = PBXGroup;
+			children = (
+				FF731FF9F81F04C4B612DE4D /* Assets.xcassets */,
+				D0CA9AA5140DDD1B7A278750 /* DunDun.entitlements */,
+				4D9932EA6D2A36B8A0BD1F2C /* Info.plist */,
+				8FC70AD2FE599C1FCEC805C7 /* PrivacyInfo.xcprivacy */,
+				C3C8B233304119CD7264D26C /* WatchApp.swift */,
+				9F5A824DACB0413AB89CEC2F /* WorkoutController.swift */,
+			);
+			path = Watch;
+			sourceTree = "<group>";
+		};
+		FA7090460F5C1FF748C37B15 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				2836489F8F5F9804502A18FA /* DunDun.app */,
+				A2DF28D05F8B832A579C6AFC /* DunDunWatch.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FCC9E05903FA37E0469B4ABB /* Phone */ = {
+			isa = PBXGroup;
+			children = (
+				34F26B42A3CD7DE061064EB9 /* Accounts.swift */,
+				FA5C6021E760367B80780CAA /* AccountView.swift */,
+				FA000A3C07B3E32E1472D1CA /* Assets.xcassets */,
+				07FFB91D01360C141DE87167 /* Components.swift */,
+				0AFBF450F1592F8F6A70847F /* DailySummary.swift */,
+				C5B21361C8F8B86CE95BE1C6 /* Dashboard.swift */,
+				DC984C2D1739599B06118615 /* FriendsView.swift */,
+				BCF389459FAD59A1ECE2A255 /* PhoneApp.swift */,
+				91F584FB6873A2E88AC0F6B2 /* PrivacyInfo.xcprivacy */,
+				A78C2AEAA7EF552BE82C81E4 /* Sheets.swift */,
+				85A3A3E5151B6D43F5BD165C /* TrainingCalendar.swift */,
+				67FB7EE6ABA4F87AFE574E9A /* WeChat.swift */,
+				C866921667F14C7F31F0FC70 /* WechatBridge.h */,
+			);
+			path = Phone;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DF3174A8E5FC542DD94B4E00 /* DunDun */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1181C333B0300D237448278B /* Build configuration list for PBXNativeTarget "DunDun" */;
+			buildPhases = (
+				15CE8B17FBF5FEF6D5C9F203 /* Sources */,
+				034AE18709156EA297212D0F /* Resources */,
+				C1781797C8613A9E7E4792B7 /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				29C4A56EAC2C20C78B0AC7C9 /* PBXTargetDependency */,
+			);
+			name = DunDun;
+			packageProductDependencies = (
+			);
+			productName = DunDun;
+			productReference = 2836489F8F5F9804502A18FA /* DunDun.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E34B292E4362D7D3773BBF89 /* DunDunWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C4E7A20C0A787825E4AD58A6 /* Build configuration list for PBXNativeTarget "DunDunWatch" */;
+			buildPhases = (
+				16B988BBB2C5AB615DD3BB23 /* Sources */,
+				2A07368223EDEABAFAB8017F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DunDunWatch;
+			packageProductDependencies = (
+			);
+			productName = DunDunWatch;
+			productReference = A2DF28D05F8B832A579C6AFC /* DunDunWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1E6E1ACA71C38DABE1112DA9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					DF3174A8E5FC542DD94B4E00 = {
+						DevelopmentTeam = 4669854YF9;
+					};
+					E34B292E4362D7D3773BBF89 = {
+						DevelopmentTeam = 4669854YF9;
+					};
+				};
+			};
+			buildConfigurationList = 5500F9F56F015D6D1A1616EA /* Build configuration list for PBXProject "DunDun" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = 125E1C75C0F94CBED3080478;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DF3174A8E5FC542DD94B4E00 /* DunDun */,
+				E34B292E4362D7D3773BBF89 /* DunDunWatch */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		034AE18709156EA297212D0F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1B9C50A387D9510133E01E90 /* Assets.xcassets in Resources */,
+				C05363D4EA88E9A3F0B86EC5 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2A07368223EDEABAFAB8017F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D998D7DA7A9797E3056272FC /* Assets.xcassets in Resources */,
+				060D764058103B6775AE3147 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		15CE8B17FBF5FEF6D5C9F203 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E772A9CCF4A44237A22AFF23 /* AccountArchive.swift in Sources */,
+				0C3ACCBD026A7A3E58A59E17 /* AccountView.swift in Sources */,
+				B966C3EC5576AE87DD454CA8 /* Accounts.swift in Sources */,
+				21FCE71347DDABC4553F28DE /* Components.swift in Sources */,
+				C6ABACC02CBE4670A50160AE /* DailySummary.swift in Sources */,
+				57C2F6BB641E6CEF7E9F9819 /* Dashboard.swift in Sources */,
+				7BCE2DBB6F54605265163584 /* FriendsView.swift in Sources */,
+				635E2F29FA82191D64F3D616 /* MotionDetector.swift in Sources */,
+				294626F9003315FDE27D1049 /* Palette.swift in Sources */,
+				F5829228F5B256BDF03135F5 /* PhoneApp.swift in Sources */,
+				37C8C3E72BA34B7B3D102AE4 /* Sheets.swift in Sources */,
+				6AACC342FEECF0A5FEAE66FC /* TrainingCalendar.swift in Sources */,
+				151CA741E964BA0453CC8EE7 /* WeChat.swift in Sources */,
+				27E0A76EA4E1797448C12556 /* Workout.swift in Sources */,
+				76440CF08F03A22A37140556 /* WorkoutStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		16B988BBB2C5AB615DD3BB23 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				68B40E561D1A2B7CA1B83D3F /* AccountArchive.swift in Sources */,
+				B409571E3C9F82823F6293DE /* MotionDetector.swift in Sources */,
+				254E3F670122B31425A1E4CC /* Palette.swift in Sources */,
+				4DD929A5C638FEAAB592CFC9 /* WatchApp.swift in Sources */,
+				240BDC62DC43274914178BE4 /* Workout.swift in Sources */,
+				985EEC5B8620ACCF2CA85634 /* WorkoutController.swift in Sources */,
+				8ACB9B976CF3F61BA67FBE2B /* WorkoutStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		29C4A56EAC2C20C78B0AC7C9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E34B292E4362D7D3773BBF89 /* DunDunWatch */;
+			targetProxy = CF6FF40B2DB810A6EAD57EDA /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		219483E2284F429E1E224A25 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Watch/DunDun.entitlements;
+				DEVELOPMENT_TEAM = 4669854YF9;
+				INFOPLIST_FILE = Watch/Info.plist;
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "允许在放下手腕时保持训练会话，持续计数。训练记录仅保存在蹲蹲内。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "蹲蹲使用腕部动作识别深蹲，原始传感器数据仅在手表上实时处理。";
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = app.dundun.squats;
+				PRODUCT_BUNDLE_IDENTIFIER = app.dundun.squats.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
+		285DA138B75F331418043CB4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 4669854YF9;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.dundun.squats;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		2D645AE82646EC2F06128DDA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "蹲蹲";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		37B4B82059D1523DE93D29B8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 4669854YF9;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.dundun.squats;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		634433BDDE82F0E67DC91F3A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Watch/DunDun.entitlements;
+				DEVELOPMENT_TEAM = 4669854YF9;
+				INFOPLIST_FILE = Watch/Info.plist;
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "允许在放下手腕时保持训练会话，持续计数。训练记录仅保存在蹲蹲内。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "蹲蹲使用腕部动作识别深蹲，原始传感器数据仅在手表上实时处理。";
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = app.dundun.squats;
+				PRODUCT_BUNDLE_IDENTIFIER = app.dundun.squats.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+		F0232D4C287AF516795800A6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "蹲蹲";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1181C333B0300D237448278B /* Build configuration list for PBXNativeTarget "DunDun" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				37B4B82059D1523DE93D29B8 /* Debug */,
+				285DA138B75F331418043CB4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5500F9F56F015D6D1A1616EA /* Build configuration list for PBXProject "DunDun" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2D645AE82646EC2F06128DDA /* Debug */,
+				F0232D4C287AF516795800A6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C4E7A20C0A787825E4AD58A6 /* Build configuration list for PBXNativeTarget "DunDunWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				634433BDDE82F0E67DC91F3A /* Debug */,
+				219483E2284F429E1E224A25 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 1E6E1ACA71C38DABE1112DA9 /* Project object */;
+}

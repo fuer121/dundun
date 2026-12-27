@@ -1,0 +1,359 @@
+import Combine
+import CoreMotion
+import HealthKit
+import WatchKit
+
+@MainActor
+final class WorkoutController: NSObject, ObservableObject {
+    enum Stage { case home, preparing, calibration, calibrated, training, paused, review }
+    @Published private(set) var stage: Stage = .home
+    @Published private(set) var progress = 0
+    @Published private(set) var count = 0
+    @Published private(set) var elapsed: TimeInterval = 0
+    @Published private(set) var isDown = false
+    @Published private(set) var motionStatus = ""
+    @Published private(set) var lastIssue: String?
+    @Published private(set) var hint = ""
+    @Published var errorMessage: String?
+
+    private let health = HKHealthStore()
+    private let motion = CMMotionManager()
+    private var workout: HKWorkoutSession?
+    private var detector = MotionDetector()
+    private let profileStore = MotionProfileStore()
+    @Published private var profile: MotionProfile?
+    @Published private(set) var profileUnavailable = false
+    private var startedAt = Date()
+    private var accumulated: TimeInterval = 0
+    private var segmentStart: TimeInterval = 0
+    private var lastFrame: TimeInterval = 0
+    private var identifier = UUID()
+    private var timer: Task<Void, Never>?
+    private var generation = 0
+    private var sawFrame = false
+    private var sawReady = false
+    private var sawMovement = false
+    private var rejections: [String: Int] = [:]
+    private var detected = 0
+    private var score = 0.0
+    private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    var hasProfile: Bool { profile != nil }
+    var confidence: Double? { detected == 0 ? nil : score / Double(detected) }
+
+    #if DEBUG
+    private struct Trace: Encodable {
+        let profile: MotionProfile?
+        var frames: [MotionSample] = []
+        var detected = 0
+    }
+    private var trace: Trace?
+    private var traceStart: Double?
+    private let traceFiles = ["squat-replay.json", "squat-replay-2.json", "squat-replay-3.json"]
+        .map { URL.cachesDirectory.appending(path: $0) }
+    @Published private(set) var traceSaved = false
+    var canSaveTrace: Bool { trace?.frames.isEmpty == false }
+    private var savedTraceFiles: [URL] { traceFiles.filter { FileManager.default.fileExists(atPath: $0.path) } }
+    var traceFileCount: Int { savedTraceFiles.count }
+
+    func saveTrace() {
+        guard stage == .review, !traceSaved, let trace, !trace.frames.isEmpty else { return }
+        let manager = FileManager.default
+        do {
+            try manager.createDirectory(at: URL.cachesDirectory, withIntermediateDirectories: true)
+            // Finish encoding and writing before moving or retiring any saved replay.
+            let pending = URL.cachesDirectory.appending(path: "squat-replay.pending")
+            defer { try? manager.removeItem(at: pending) }
+            try JSONEncoder().encode(trace).write(to: pending, options: [.atomic, .completeFileProtection])
+            let saved = savedTraceFiles
+            if saved.count == traceFiles.count, let oldest = saved.last {
+                try manager.removeItem(at: oldest)
+            }
+            // Cache eviction can leave holes. Keep the two newest survivors in order.
+            for (source, destination) in zip(saved, traceFiles.dropFirst()).reversed() where source != destination {
+                try manager.moveItem(at: source, to: destination)
+            }
+            try manager.moveItem(at: pending, to: traceFiles[0])
+            traceSaved = true
+        } catch { errorMessage = "本地回放保存失败，请检查手表剩余空间。" }
+    }
+
+    func deleteTraces() {
+        do {
+            for file in savedTraceFiles { try FileManager.default.removeItem(at: file) }
+            traceSaved = false
+        } catch { errorMessage = "未能删除回放，请重试。" }
+    }
+    #endif
+
+    var reviewHint: String? {
+        guard detected == 0 else { return lastIssue.map { "最近未计入：\($0)" } }
+        if !sawFrame { return "未收到动作信号，请检查运动权限" }
+        if let mostFrequent = rejections.max(by: { $0.value < $1.value }) {
+            return "捕捉到动作但未计入：\(mostFrequent.key)"
+        }
+        if sawMovement { return "已检测到起步，未确认完整起身" }
+        return sawReady ? "已就绪，未捕捉到下蹲" : "未能站稳就绪，请先将双手贴胸"
+    }
+
+    override init() {
+        super.init()
+        refreshProfile()
+    }
+
+    func refreshProfile() {
+        guard stage == .home, profile == nil else { return }
+        do {
+            profile = try profileStore.load()
+            profileUnavailable = false
+        } catch {
+            profileUnavailable = true
+        }
+    }
+
+    func calibrate() { prepare(calibrating: true) }
+    func start() { prepare(calibrating: !hasProfile) }
+
+    private func prepare(calibrating: Bool) {
+        guard stage == .home || stage == .calibrated else { return }
+        stage = .preparing
+        identifier = UUID()
+        #if DEBUG && targetEnvironment(simulator)
+        begin(calibrating: calibrating)
+        #else
+        let ticket = identifier
+        guard HKHealthStore.isHealthDataAvailable(), motion.isDeviceMotionAvailable else {
+            fail("未找到可用的体能训练或动作传感器。")
+            return
+        }
+        Task {
+            do {
+                let type = HKObjectType.workoutType()
+                if health.authorizationStatus(for: type) == .notDetermined {
+                    try await health.requestAuthorization(toShare: [type], read: [])
+                }
+                guard ticket == identifier, stage == .preparing else { return }
+                guard health.authorizationStatus(for: type) == .sharingAuthorized else {
+                    fail("请在健康权限中允许蹲蹲使用体能训练，再试一次。")
+                    return
+                }
+                let config = HKWorkoutConfiguration()
+                config.activityType = .functionalStrengthTraining
+                config.locationType = .unknown
+                let session = try HKWorkoutSession(healthStore: health, configuration: config)
+                session.delegate = self
+                workout = session
+                session.startActivity(with: Date())
+                begin(calibrating: calibrating)
+            } catch {
+                if ticket == identifier { fail("无法开始体能训练，请检查健康授权或结束其他训练。") }
+            }
+        }
+        #endif
+    }
+
+    private func begin(calibrating: Bool) {
+        count = 0
+        detected = 0
+        score = 0
+        progress = 0
+        lastIssue = nil
+        sawFrame = false
+        sawReady = false
+        sawMovement = false
+        rejections.removeAll()
+        elapsed = 0
+        accumulated = 0
+        startedAt = Date()
+        stage = calibrating ? .calibration : .training
+        sample()
+    }
+
+    private func sample() {
+        detector = MotionDetector(profile: stage == .calibration ? nil : profile)
+        #if DEBUG
+        // Each start or resume (including a system resume) creates a fresh detector.
+        trace = stage == .training ? Trace(profile: profile) : nil
+        traceStart = nil
+        traceSaved = false
+        #endif
+        motionStatus = "等待传感器"
+        hint = "双手贴胸，起身后稍停"
+        let ticket = generation
+        segmentStart = uptime
+        lastFrame = segmentStart
+        #if DEBUG && targetEnvironment(simulator)
+        timer = Task {
+            var frame = 0
+            while !Task.isCancelled, generation == ticket {
+                let i = frame % 140
+                let z = i < 40 ? 0 : 0.181 * cos((Double(i - 40) + 0.5) * .pi / 50)
+                consume(.fromWatch(timestamp: Double(frame) / 50, userAcceleration: SIMD3(0, 0, z),
+                                   gravity: SIMD3(0, 0, -1), rotationRate: .zero))
+                frame += 1
+                if frame % 10 == 0 { tick() }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        #else
+        motion.deviceMotionUpdateInterval = 1.0 / 50
+        motion.startDeviceMotionUpdates(to: .main) { [weak self] data, error in
+            MainActor.assumeIsolated {
+                guard let self, self.generation == ticket else { return }
+                guard let data, error == nil else {
+                    self.fail("无法读取动作，请检查运动与健身权限。")
+                    return
+                }
+                let a = data.userAcceleration, g = data.gravity, r = data.rotationRate
+                self.consume(.fromWatch(timestamp: data.timestamp, userAcceleration: SIMD3(a.x, a.y, a.z),
+                                        gravity: SIMD3(g.x, g.y, g.z), rotationRate: SIMD3(r.x, r.y, r.z)))
+            }
+        }
+        timer = Task {
+            while !Task.isCancelled, generation == ticket {
+                tick()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        #endif
+    }
+
+    private func tick() {
+        guard stage == .training || stage == .calibration else { return }
+        if uptime - lastFrame > 5 { fail("动作信号中断，请检查运动与健身权限。") }
+        else if stage == .training { elapsed = accumulated + uptime - segmentStart }
+    }
+
+    private func consume(_ frame: MotionSample) {
+        lastFrame = uptime
+        let event = detector.ingest(frame)
+        #if DEBUG
+        // One bounded segment in memory only. Persist solely on explicit request.
+        if trace != nil && frame.timestamp.isFinite {
+            if traceStart == nil { traceStart = frame.timestamp }
+            if let traceStart, frame.timestamp - traceStart <= 120, (trace?.frames.count ?? 0) < 7200 {
+                trace?.frames.append(MotionSample(timestamp: frame.timestamp - traceStart, vertical: frame.vertical,
+                                                 lateral: frame.lateral, rotation: frame.rotation))
+                if case .rep = event { trace?.detected += 1 }
+            }
+        }
+        #endif
+        sawFrame = true
+        sawReady = sawReady || detector.canStart
+        sawMovement = sawMovement || detector.tracking
+        if detector.isDown != isDown { isDown = detector.isDown }
+        let status = detector.tracking ? "动作中" : detector.canStart ? "可以下蹲" : "请站稳"
+        if motionStatus != status { motionStatus = status }
+        guard let event else { return }
+        progress = detector.progress
+        switch event {
+        case .calibrated(let newProfile):
+            stop()
+            do {
+                try profileStore.save(newProfile)
+                profile = newProfile
+                profileUnavailable = false
+                stage = .calibrated
+                WKInterfaceDevice.current().play(.success)
+            } catch { fail("校准保存失败，请重试。") }
+        case .rep(let confidence):
+            if stage == .training {
+                detected += 1
+                count = detected
+                score += confidence
+                WKInterfaceDevice.current().play(.click)
+            } else {
+                hint = "已记录，再做 \(3 - progress) 次"
+                WKInterfaceDevice.current().play(.directionUp)
+            }
+        case .rejected(let reason):
+            rejections[reason, default: 0] += 1
+            lastIssue = reason
+            hint = reason
+        }
+    }
+
+    func pause() {
+        guard stage == .training else { return }
+        pauseCapture()
+        workout?.pause()
+    }
+
+    private func pauseCapture() {
+        accumulated += uptime - segmentStart
+        elapsed = accumulated
+        stopSampling()
+        stage = .paused
+    }
+
+    func resume() {
+        guard stage == .paused else { return }
+        workout?.resume()
+        stage = .training
+        sample()
+    }
+
+    func finish() {
+        guard stage == .training || stage == .paused else { return }
+        if stage == .training { elapsed = accumulated + uptime - segmentStart }
+        stop()
+        stage = .review
+    }
+
+    func adjust(_ delta: Int) { count = min(99_999, max(0, count + delta)) }
+
+    func record() -> Workout? {
+        guard stage == .review, count > 0 else { return nil }
+        return Workout(id: identifier, startedAt: startedAt, duration: elapsed, count: count,
+                       detected: detected, confidence: confidence)
+    }
+
+    func discard() {
+        #if DEBUG
+        trace = nil
+        #endif
+        identifier = UUID()
+        stop()
+        stage = .home
+    }
+
+    private func stopSampling() {
+        generation += 1
+        motion.stopDeviceMotionUpdates()
+        timer?.cancel()
+        timer = nil
+        isDown = false
+    }
+
+    private func stop() {
+        stopSampling()
+        workout?.end()
+        workout = nil
+    }
+
+    private func fail(_ message: String) {
+        if stage == .training || stage == .paused { finish() } else { discard() }
+        errorMessage = message
+    }
+}
+
+extension WorkoutController: HKWorkoutSessionDelegate {
+    nonisolated func workoutSession(_ session: HKWorkoutSession, didChangeTo state: HKWorkoutSessionState,
+                                    from oldState: HKWorkoutSessionState, date: Date) {
+        Task { @MainActor in
+            guard session === workout else { return }
+            if state == .ended || state == .stopped { fail("体能训练已被系统中断。") }
+            if state == .paused, stage == .training { pauseCapture() }
+            if state == .paused, stage == .calibration { fail("校准被中断，请重新开始。") }
+            if state == .running, oldState == .paused, stage == .paused {
+                stage = .training
+                sample()
+            }
+        }
+    }
+
+    nonisolated func workoutSession(_ session: HKWorkoutSession, didFailWithError error: Error) {
+        Task { @MainActor in
+            if session === workout { fail("体能训练暂不可用，请检查授权或结束其他训练。") }
+        }
+    }
+}

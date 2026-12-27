@@ -1,0 +1,16 @@
+.build/
+.derived/
+.derived-*/
+.ruff_cache/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+__pycache__/
+Art/*.blend[0-9]*
+Server/node_modules/
+Server/*.sqlite*
+Server/.env*
+Account.local.yml
+Phone/Account.entitlements
+Phone/Account-Info.plist
+*.p8

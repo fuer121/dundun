@@ -1,0 +1,126 @@
+import Foundation
+
+struct MemberProfile: Codable, Equatable {
+    let number: String
+    var nickname: String
+    let revision: Int
+}
+
+struct DailyGoal: Equatable {
+    static let setRange = 1...20
+    static let repRange = 1...100
+    static let standard = DailyGoal(sets: 3, repsPerSet: 20)
+
+    var sets: Int
+    var repsPerSet: Int
+    var total: Int { sets * repsPerSet }
+
+    static func validated(sets: Int, repsPerSet: Int) -> DailyGoal? {
+        guard setRange.contains(sets), repRange.contains(repsPerSet) else { return nil }
+        return DailyGoal(sets: sets, repsPerSet: repsPerSet)
+    }
+
+    static func restore(total: Int, sets: Int?, repsPerSet: Int?) -> DailyGoal? {
+        if sets == nil, repsPerSet == nil { return legacy(total: total) }
+        guard let sets, let repsPerSet, let goal = validated(sets: sets, repsPerSet: repsPerSet),
+              goal.total == total else { return nil }
+        return goal
+    }
+
+    // Legacy goals were multiples of five. Keep the exact total and favor sets close to 20 reps.
+    fileprivate static func legacy(total: Int) -> DailyGoal? {
+        guard (5...500).contains(total), total.isMultiple(of: 5) else { return nil }
+        let divisors = setRange.filter { total.isMultiple(of: $0) && repRange.contains(total / $0) }
+        guard let count = divisors.min(by: { abs(total / $0 - 20) < abs(total / $1 - 20) }) else { return nil }
+        return DailyGoal(sets: count, repsPerSet: total / count)
+    }
+}
+
+struct TrainingProfile: Codable {
+    var member: MemberProfile?
+    var workouts: [Workout] = []
+    private(set) var goal = DailyGoal.standard.total
+    private(set) var goalSets: Int?
+    private(set) var repsPerSet: Int?
+    var backup = false
+    var changed = false
+    var uploaded: Set<UUID> = []
+
+    var dailyGoal: DailyGoal {
+        get {
+            DailyGoal.restore(total: goal, sets: goalSets, repsPerSet: repsPerSet)
+                ?? DailyGoal.legacy(total: goal)
+                ?? .standard
+        }
+        set {
+            goal = newValue.total
+            goalSets = newValue.sets
+            repsPerSet = newValue.repsPerSet
+        }
+    }
+
+    mutating func merge(_ records: [Workout]) {
+        var known = Set(workouts.map(\.id))
+        workouts += records.filter { $0.isValid && known.insert($0.id).inserted }
+        workouts.sort { $0.startedAt > $1.startedAt }
+    }
+}
+
+struct Ownership: Codable, Equatable {
+    struct Change: Codable, Equatable {
+        let start: Date
+        var owner: String
+    }
+    var changes: [Change] = []
+    var active: String { changes.last?.owner ?? "" }
+    func owner(at date: Date) -> String { changes.last { $0.start <= date }?.owner ?? "" }
+    mutating func select(_ id: String, at date: Date = .now) {
+        if active != id { changes.append(Change(start: date, owner: id)) }
+    }
+}
+
+struct AccountArchive: Codable {
+    var ownership = Ownership()
+    var profiles: [String: TrainingProfile] = [:]
+    var active: TrainingProfile {
+        get { profiles[ownership.active] ?? TrainingProfile() }
+        set { profiles[ownership.active] = newValue }
+    }
+
+    mutating func importGuest() {
+        guard !ownership.active.isEmpty, let guest = profiles[""] else { return }
+        active.merge(guest.workouts)
+        if !active.changed && !active.backup && active.uploaded.isEmpty {
+            active.dailyGoal = guest.dailyGoal
+        }
+        profiles[""] = TrainingProfile()
+        // Late deliveries from the same guest periods belong to this account too.
+        if ownership.changes.first?.start != .distantPast {
+            ownership.changes.insert(.init(start: .distantPast, owner: ""), at: 0)
+        }
+        for i in ownership.changes.indices where ownership.changes[i].owner.isEmpty {
+            ownership.changes[i].owner = ownership.active
+        }
+    }
+
+    mutating func removeActive() {
+        let id = ownership.active
+        guard !id.isEmpty else { return }
+        profiles[id] = nil
+        for i in ownership.changes.indices where ownership.changes[i].owner == id {
+            ownership.changes[i].owner = "deleted"
+        }
+        ownership.select("")
+    }
+
+    mutating func receive(_ workout: Workout) -> Bool {
+        let id = ownership.owner(at: workout.startedAt)
+        guard id != "deleted" else { return true }
+        if let existing = profiles.values.lazy.compactMap({ $0.workouts.first { $0.id == workout.id } }).first {
+            return existing == workout
+        }
+        guard workout.isValid else { return false }
+        profiles[id, default: TrainingProfile()].merge([workout])
+        return true
+    }
+}

@@ -1,0 +1,99 @@
+# 蹲蹲账户与备份
+
+普通构建不含微信 SDK，未配置服务时隐藏登录入口。配置服务后，从「我的 → 登录」进入全屏登录页，登录成功后返回「我的」。游客可离线训练。账户由后端分配内部 UUID。Apple、微信和手机号各自独立，不按昵称或设备合并。
+
+## 个人资料
+
+登录后在「我的 → 账户管理」复制 9 位蹲蹲号，点「昵称」编辑。昵称支持 1–16 个文字、数字、空格、短横线、下划线或间隔号，至少有一个文字或数字。昵称可重复，蹲蹲号由服务器随机分配且在现有账户中唯一，不能用作登录凭证。
+
+首次启动新版服务时为已有账户补齐 `profiles`，新账户登录时分配。`/session` 和 `/sync` 返回当前账户的 `profile`，与训练备份开关无关。`POST /profile` 需要有效会话，仅按令牌确定账户，接受 `nickname` 和 `revision`；资料版本冲突返回 409。旧头像字段不再可修改。注销时级联删除资料。没有公开查询接口。
+
+## 好友
+
+登录后进入「我的 → 我的好友」。默认不可被搜索；接收方开启后，发起方输入完整的 9 位蹲蹲号查找并申请。好友与申请双方可见昵称和蹲蹲号，不共享训练明细或登录资料。下拉刷新或回到前台获取最新列表。关闭搜索不清除已有关系，注销会自动清除。
+
+`POST /friends` 需要登录。`action` 为 `list`、`visibility`（布尔 `enabled`）、`search` / `request`（字符串 `number`），或 `accept` / `reject` / `cancel` / `remove`（关系标识 `link`）。每个账户每分钟最多查找及申请合计 20 次。每对用户最多存在一条关系；只有接收人可接受或拒绝，发起人可撤回，任一好友可解除关系。过期或冲突操作返回 409。部署时包含 `Server/friends.js` 和 Nginx 的 `/friends` 路由。
+
+本地联调可在同一个模拟服务下使用本地测试账户和模拟手机号账户，先开启前者的按号搜索并复制号码，再切换到后者申请，切回前者接受。
+
+## 7 天好友挑战
+
+在「我的好友」中向已添加好友发起 1 对 1 挑战。双方需在 App 开启云备份。邀请 7 天内有效，接受时按服务器时间起算连续 168 小时。只统计开始时间在本轮内、开始时间不晚于同步时间且截止前首次同步的训练确认次数。Swift `Date` 默认编码为自 2001 年起的秒数。插入训练与计分共用 SQLite 事务，重复记录不计分。离线逾期补传仅备份，不改成绩。双方仅见本轮总数、名次和截止时间；并列同名次。结果保留到下一次发出邀请或解除好友关系。
+
+`POST /friends` 新增 `invite`、`join`、`dismiss`，均传 `link`，后两项还需传邀请的 `round`。每对好友同一时间仅一轮，只有受邀方可接受。两方都可在开始前取消邀请。部署须包含 `Server/challenges.js`。
+
+## 本地体验
+
+使用 Node.js 24.12，项目根目录运行：
+
+```sh
+npm ci --prefix Server
+npm test --prefix Server
+node Server/simulator.js
+```
+
+在 Xcode 选 `DunDun-LocalAccounts` 和 iPhone 模拟器。进入「我的 → 登录」，同意协议后选择本地测试账户。修改目标、编辑昵称、开启备份，退出后检查游客视图，再登录验证恢复。测试服务只监听 127.0.0.1:8787，重启即清空内存数据库。模拟器独立使用 accounts-simulator.json，勿搭配 -demo。正式服务没有模拟登录入口。
+
+## 手机号登录（+86）
+
+2026-12-24：阿里云号码认证和短信认证均已开启。ECS 已预设赠送签名「恒创联众」、登录/注册模板 `100001`、注销时验证绑定手机号模板 `100005`，已生成号码摘要密钥。服务端仍为 `SMS_ENABLED=0`，号码摘要密钥已备份至 Mac 登录钥匙串（服务 `app.dundun.squats.production`，账户 `SMS_ID_KEY`）并回读核对。单号 HTTPS 联调已通过：真实短信收取、验证码核验、首次建号和退出均成功。数据库确认对应账户 1 个、剩余会话 0 个。临时页面与配置已清理，公网入口关闭，iPhone App 真机联调待完成。账户页读取 `/healthz` 的 `smsEnabled`。开启后会自动展示手机号入口，Apple、微信和手机号各自独立。仅在验证码验证通过后创建账户。同一号码再次登录复用原账户，注销后重建会获得新 ID。
+
+北京 ECS 已绑定 `DunDunSmsRole`，`SMS_ROLE` 同名。唯一权限策略 `DunDunSmsVerifyOnly` 仅允许下述两项操作。`dundun-imds.service` 开机设置 iptables，限制 `100.100.100.200:80` 仅供本机 root 和 dundun 访问，并阻止转发。重置防火墙后需重启该单元并复核规则。已用 dundun 身份通过官方 SDK 获取 IMDSv2 临时凭据，实测 nginx 用户无法连接元数据服务。
+
+本地用 `DunDun-LocalAccounts` 和 `node Server/simulator.js`，输入虚构的 11 位大陆手机号，点击获取验证码后使用 `246810`，不发短信。模拟服务不部署。生产环境使用阿里云号码认证服务的短信认证，由服务商生成并验证 6 位数字。验证码 5 分钟有效，最多试 5 次，成功即失效。登录和注销分场景，注销还需已登录会话及相同号码。每号间隔 60 秒，滚动 24 小时每号最多 5 次、全站 100 次，失败发送也计入。Nginx 对 `/sms` 另按 IP 限速。
+
+开通前核对短信认证服务协议、资费和预算；选择支持 `code`、`min` 参数的签名及登录、注销验证模板。ECS 实例角色只需 `dypns:SendSmsVerifyCode`、`dypns:CheckSmsVerifyCode`，共用机器要限制其他进程访问角色。设置 `SMS_ROLE`、`SMS_SIGN`、`SMS_LOGIN_TEMPLATE`、`SMS_DELETE_TEMPLATE`。`SMS_ID_KEY` 使用独立 32 字节随机值的小写十六进制形式，安全备份，不能随部署重置，否则同号无法匹配原账户。数据库存储带密钥的号码摘要和验证请求状态，不存明文号码、验证码。
+
+单号联调：`SMS_ENABLED=pilot`，`SMS_PILOT_SUBJECT` 为使用 `SMS_ID_KEY` 解码后的密钥计算的 HMAC-SHA256（输入 `+86` 拼接 11 位号码，输出小写十六进制），`SMS_PILOT_UNTIL` 为不超过未来 10 分钟的 Unix 毫秒时间戳。只允许该号码登录，滚动 24 小时内最多发起一次，失败也占用额度。到期拒绝发码和核验。`/healthz` 仍返回 `smsEnabled:false`，联调用 `/sms` 和 `/login`，验证成功会创建或复用真实账户。结束后删除两项 `SMS_PILOT_` 配置，恢复 `SMS_ENABLED=0` 并重启。
+
+[阿里云短信认证 API 计费](https://help.aliyun.com/zh/pnvs/product-overview/product-pricing/)（2026-12-24 核对）：月用量不超过 1,000 次时按 0.06 元/次，按运营商回执计费，核验免费。
+
+正式开放时，在 `/etc/dundun/account.env` 设置 `SMS_ENABLED=1` 后执行下文的 `--check` 和服务重启。检查仅覆盖配置及 SDK 初始化，仍需实测接收、登录和注销。关闭时设为 `0` 并重启，手机号用户将无法重新登录或验证注销。
+
+## 仅使用 Apple 登录
+
+2026-12-24：主 App ID 已开通，ECS 已启用 Apple 登录（`ASSOCIATION_ONLY=0`）。`DunDun Apple Login` 密钥仅关联手机主应用；本机备份目录为 `~/Library/Application Support/DunDun/Signing/`，文件模式 0600。已核对签名和描述文件中的 `com.apple.developer.applesignin` 为 `Default`。公网服务检查通过，Apple 对无效测试码返回 `invalid_grant`；真实用户授权、建号和恢复仍需 iPhone 验证。
+
+为手机 App ID `app.dundun.squats` 开启 Sign in with Apple，使用独立的主 App ID，并更新签名描述文件。创建关联此主 App ID 的 Sign in with Apple 密钥。只在服务端配置私钥和 Key ID。原生登录使用 Bundle ID 作为客户端标识，无需微信 SDK、微信回调或 Associated Domains。
+
+```sh
+python3 scripts/accounts.py --apple-only https://dundun.facemirror.top
+```
+
+保留 `WX_APP_ID` 和 `WX_APP_SECRET` 为空，其他服务配置及上线检查见下文。该模式会隐藏微信按钮。直接运行 `xcodegen generate` 会恢复默认工程，修改 `project.yml` 后需要重新运行上面的命令。
+
+真机验证时先取消一次授权，再授权并记录账户 ID。开启备份，退出并重新登录，核对账户 ID 和训练数据。使用专用测试账户验证注销和 Apple 授权撤销。服务端 `apple.test.js` 使用临时密钥和模拟的 Apple 响应，不会访问真实 Apple 账户。
+
+## 同时启用 Apple 和微信
+
+1. 在微信开放平台为 iOS 应用配置包名、微信登录权限、Universal Link。在 Apple Developer 为手机 App ID 开通 Sign in with Apple、Associated Domains 并更新描述文件。域名的 `/.well-known/apple-app-site-association` 中为正确的 `TeamID.BundleID` 配置回调路径（含子路径）。
+2. 服务端设置 `WX_APP_ID`、`WX_APP_SECRET`、`APPLE_CLIENT_ID`（手机 Bundle ID）、`APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_KEY_FILE`（仅服务进程可读的 p8 路径）、`DB_FILE`（持久化绝对路径）。密钥不要放到客户端或仓库。`node Server/server.js` 默认监听 127.0.0.1:8787。用 HTTPS 反向代理转发 POST /login、/sms、/session、/profile、/friends、/sync、/logout、/delete；限制请求频率与体积，禁记授权码、请求体和 Authorization。仅支持单实例 SQLite。
+3. 将下面示例换为真实公开配置。脚本校验微信 SDK 压缩包，生成本地工程、签名能力和回调配置。每次修改 project.yml 后重新运行。不要提交生成的带环境配置的工程；恢复普通工程用 `python3 scripts/accounts.py --disable`。
+
+```sh
+python3 scripts/accounts.py https://api.example.org wx1234567890abcdef https://example.org/wechat/
+```
+
+4. 用 `DunDun` 真机测试两种登录、拒绝授权、取消、后台返回、同账号换机、手表离线跨账号补发、关闭备份、注销后重登。发布前完善运营主体、联系方式、隐私政策和商店数据收集声明，配置生产数据库备份、保留和删除策略。
+
+## 数据规则
+
+- 旧版记录及偏好归游客。登录不会自动迁移。选择迁移会移走游客记录，并将相应时段晚到的训练归入该账户。配对手表按手机下发的身份时间线筛选今日次数；离线时可能暂时显示旧进度。请勿把时间线视为多用户共享设备的安全边界。
+- 云备份按设备和账户开启，首次开启拉取历史，前台、训练落盘和偏好变更时重试。每批最多 500 组，按账户和 UUID 去重，开始时间以 Swift Date 参考时间（2001-01-01 UTC）为基准，单位秒。偏好以最后提交的修改为准。同步响应返回全量历史，适合小规模内测。开始好友竞赛前需增加分页、可见性授权、参赛规则和成绩校验；当前记录允许手动校正，不能直接用于可信排名。
+- 会话保存在本机钥匙串，服务只存令牌摘要，活跃时续期，闲置 30 天失效。退出立即移除本机凭据并尝试撤销服务端会话。离线退出时远端会话可能保留至过期。注销要求同身份再次授权，删除云端账户及本机对应记录，不远程擦除其他设备或手表文件。
+
+## 北京 ECS 部署
+
+2026-12-24 已验证 `dundun.facemirror.top` 的 Cloudflare A 记录（仅 DNS）、公网 HTTPS、健康检查及 Apple CDN 中的 `/wechat/*` 关联文件。ECS 已启用 `dundun-acme.conf` 和 `dundun-https.conf`。保留 HTTP-01 验证目录 `/var/lib/dundun-acme`。首张证书到期日为 2027-03-24，`certbot-renew.timer` 已启动，模拟续期通过，续期后执行 `nginx -t && systemctl reload nginx`。未绑定证书联系人邮箱。
+
+微信个人主体当前只能进入个人测试型移动应用创建页，要求有关联的同主体合资格小程序，限 100 人。暂无可关联小程序，未取得 AppID。微信登录保持关闭。
+
+现有站点占用 8787，蹲蹲使用 `127.0.0.1:18787`。程序在 `/opt/dundun`，服务为 `dundun.service`，由独立的 `dundun` 系统用户运行。数据库位于 `/var/lib/dundun/accounts.sqlite`。配置文件 `/etc/dundun/account.env` 仅 root 可读，模板见 `Server/deploy/account.env.example`。不要用模板覆盖已有生产配置。模拟器服务不部署。
+
+备用模式 `ASSOCIATION_ONLY=1`：只提供 `/healthz` 和 `/.well-known/apple-app-site-association`，所有账户请求返回 503。健康检查返回的 `accountsEnabled` 表示登录开关，不能代替真实授权测试。独立 HTTPS 站点参考 `Server/deploy/nginx.conf`，替换主机名、证书路径后检查 Nginx 配置。微信回调和 API 建议分别使用同一域名的 `/wechat/` 和根路径。公网检查：
+
+```sh
+node Server/deploy/verify.js https://dundun.facemirror.top https://dundun.facemirror.top/wechat/
+```
+
+启用登录前，将 Apple 私钥放至 `/etc/dundun/apple.p8`（root:dundun，0640），填写实际平台配置。在 ECS 上以 root 运行 `node --env-file=/etc/dundun/account.env /opt/dundun/server.js --check`。检查仅验证格式与私钥可读取性。通过后将 `ASSOCIATION_ONLY=0`，执行 `systemctl restart dundun`，检查 `curl -fsS http://127.0.0.1:18787/healthz`，然后做两种真机登录及注销测试。如需临时关闭登录，恢复 `ASSOCIATION_ONLY=1` 并重启蹲蹲服务。

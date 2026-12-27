@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>蹲蹲 · 弹力跑道｜交互预览</title>
+<style>
+:root { --ink:#145858; --mint:#c8e0ca; --gold:#f7b318; --wash:#c8e0ca66; --page:24px; --space:32px }
+* {box-sizing:border-box}
+body {margin:0; background:#ecf4ef; color:var(--ink); font:500 16px/1.5 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif; -webkit-font-smoothing:antialiased}
+button {min-height:44px; min-width:44px; display:flex; align-items:center; justify-content:center; gap:8px; border:0; background:none; font:inherit; color:inherit; padding:0; cursor:pointer; border-radius:24px; transition:transform .16s,background .2s; touch-action:manipulation; -webkit-tap-highlight-color:transparent}
+button:active {transform:scale(.97)} button:disabled {cursor:default; opacity:.36} button:focus-visible {outline:3px solid var(--gold); outline-offset:1px}
+h1,h2,p {margin:0} h1{font-size:24px} h2{font-size:20px} svg{display:block;flex:none} b,.num{font-family:ui-rounded,'Arial Rounded MT Bold',system-ui,sans-serif;font-weight:800;font-variant-numeric:tabular-nums}
+main {width:min(100%,402px); margin:auto; background:white; position:relative;overflow:hidden}
+article {padding:max(16px,env(safe-area-inset-top)) var(--page) max(32px,env(safe-area-inset-bottom));display:flex; flex-direction:column; gap:var(--space); min-height:100dvh}
+@media(min-width:500px){main{border-radius:32px; margin:24px auto;box-shadow:0 12px 44px #1458580d}article{min-height:884px}}
+header,.row {display:flex; align-items:center; gap:8px} header {height:44px} .push{margin-left:auto} .circle,.chip,.presets button{background:var(--wash)}.circle{width:44px; height:44px;border-radius:50%}.chip{font-size:14px;padding:0 12px;gap:4px}.brand{font-size:28px;letter-spacing:-1px}.brand+svg{margin-left:-4px}
+.hero {isolation:isolate;position:relative;touch-action:pan-y; padding:12px 0 24px; display:grid;justify-items:center; align-content:space-between;gap:16px;min-height:320px;aspect-ratio:1.02}
+.hero>svg,.stage>svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.duo {width:100%; display:grid; grid-template-columns:1fr 1fr; align-items:center;align-self:stretch; padding-left:12px; min-height:224px}
+.dial{display:grid; place-items:center; font-size:14px; line-height:20px; text-align:center}
+.dial>* {grid-area:1/1} .dial svg{width:100%} .dial b{font-size:48px;display:block;line-height:1.1;letter-spacing:-2px;margin:2px 0}
+.pose{width:100%;position:relative;height:100%;user-select:none} .pose img{width:100%; object-fit:contain; z-index:1;pointer-events:none} .pose:before{content:'';position:absolute; width:70%;height:9%;bottom:0;background:radial-gradient(ellipse,#1458584a,transparent 70%)}
+.target{background:#ffffffd9;font-size:14px; gap:16px; padding:0 18px; align-self:end} .target b{font-size:15px}
+.month {font-size:20px;font-weight:700}.month .push {margin-left:auto} .days,.week{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:14px}.week{margin:16px 0 8px;opacity:.78;line-height:24px}.days button{min-width:0;height:52px;position:relative; font-size:15px;display:grid;place-items:center;gap:0}.days svg,.days b{grid-area:1/1}.days b{border-radius:50%;width:36px;line-height:36px}.days [aria-pressed=true] b{background:var(--ink);color:#fff}.plus{font-size:11px;line-height:13px;background:var(--gold);border-radius:50%;width:13px;position:absolute;top:5px;right:5px;color:var(--ink)}
+.body{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;gap:24px}.total b{font-size:72px;line-height:1;letter-spacing:-3px;margin-right:8px}.total svg{width:100%;margin-top:16px}.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.presets button{font-size:15px}.presets [aria-pressed=true],.done{color:white;background:var(--ink)}.done{min-height:56px;border-radius:28px;font-weight:600}.step{margin:8px 0;min-height:60px}.step b{text-align:center;min-width:64px;font-size:24px}.step .circle{font-size:22px}
+.stage{position:relative;isolation:isolate;display:grid;place-items:center;width:100%;aspect-ratio:354/296}.stage img{position:absolute;width:76%;height:86%;bottom:6%;object-fit:contain}.stage .circle{position:absolute;bottom:6%;right:3%;background:#d4e7d6}.name{text-align:center;margin-top:16px}
+.cast{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;max-width:100%}.avatar{width:calc((100% - 64px)/5);aspect-ratio:1;position:relative;border-radius:50%;background:var(--mint)}.avatar img,.small{width:100%;border-radius:50%;display:block}.avatar[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}.check{position:absolute;right:-3px;bottom:-3px;background:var(--gold);border-radius:50%;padding:3px}
+.small{width:48px;background:var(--mint)}.item{width:100%;gap:12px;min-height:56px;text-align:left}.light {font-size:14px;font-weight:400;opacity:.82}.sub{display:block;margin-bottom:2px}.settings h2{margin:0 0 8px}.settings p,.help{line-height:1.75;max-width:34em}.help img{width:100%;border-radius:24px}.help p+p{margin-top:16px}.tip{text-align:center;font-size:14px;margin-top:8px}
+@media(max-width:370px){:root{--page:16px;--space:24px}.cast{gap:12px}.avatar{width:calc((100% - 48px)/5)}.dial b{font-size:38px}.dial{font-size:12px}.step b{min-width:44px}.days button{height:44px}.hero{min-height:292px;gap:8px}.duo{min-height:200px;padding-left:8px}}
+@media(min-width:371px) and (max-height:830px){.days button{height:48px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+@media(prefers-reduced-transparency:reduce){.target{background:white}}
+</style>
+<main></main>
+<script>
+// Curves and wordmark from the four editable Stitch screens. Character frames come from the app.
+const art = {
+  "brand": "<svg width=\"24\" height=\"20\" viewBox=\"0 0 24 20\" fill=\"none\" aria-hidden=\"true\"> <rect x=\"2\" y=\"5\" width=\"10\" height=\"3.5\" rx=\"1.75\" transform=\"rotate(-24 2 5)\" fill=\"#F7B318\"></rect> <rect x=\"9\" y=\"12\" width=\"12\" height=\"3.5\" rx=\"1.75\" transform=\"rotate(-24 9 12)\" fill=\"#F7B318\"></rect> </svg>",
+  "hero": "<svg viewBox=\"0 0 354 324\" fill=\"none\" preserveAspectRatio=\"none\" aria-hidden=\"true\"> <defs> <linearGradient id=\"mintTrackGrad\" x1=\"270\" y1=\"16\" x2=\"30\" y2=\"308\" gradientUnits=\"userSpaceOnUse\"> <stop offset=\"0%\" stop-color=\"#C8E0CA\" stop-opacity=\"0.98\"></stop> <stop offset=\"55%\" stop-color=\"#C8E0CA\" stop-opacity=\"0.62\"></stop> <stop offset=\"100%\" stop-color=\"#C8E0CA\" stop-opacity=\"0.06\"></stop> </linearGradient> </defs> <path d=\"M28 80C16 46 46 20 96 22C156 24 214 4 274 8C324 12 350 44 346 106C342 168 328 234 294 276C258 318 184 308 118 312C56 316 14 292 10 248C6 204 40 114 28 80Z\" fill=\"url(#mintTrackGrad)\"></path> </svg>",
+  "goal": "<svg viewBox=\"0 0 354 104\" fill=\"none\" aria-hidden=\"true\"> <defs> <linearGradient id=\"goalTrackGrad\" x1=\"8\" y1=\"84\" x2=\"342\" y2=\"28\" gradientUnits=\"userSpaceOnUse\"> <stop offset=\"0%\" stop-color=\"#C8E0CA\" stop-opacity=\"0.18\"></stop> <stop offset=\"55%\" stop-color=\"#C8E0CA\" stop-opacity=\"0.72\"></stop> <stop offset=\"100%\" stop-color=\"#C8E0CA\" stop-opacity=\"1\"></stop> </linearGradient> </defs> <path d=\"M12 78C72 90 120 20 198 32C264 42 290 74 334 38\" stroke=\"url(#goalTrackGrad)\" stroke-width=\"26\" stroke-linecap=\"round\"></path> <path d=\"M16 78C74 89 122 21 198 33C262 42 288 71 328 40\" stroke=\"#145858\" stroke-opacity=\"0.38\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-dasharray=\"6 8\"></path> <line x1=\"332\" y1=\"6\" x2=\"332\" y2=\"42\" stroke=\"#145858\" stroke-width=\"2.5\" stroke-linecap=\"round\"></line> <path d=\"M333 6L354 16L333 26Z\" fill=\"#F7B318\"></path> <circle cx=\"332\" cy=\"42\" r=\"5\" fill=\"#F7B318\"></circle> </svg>",
+  "partner": "<svg viewBox=\"0 0 354 296\" fill=\"none\" aria-hidden=\"true\"> <defs> <linearGradient id=\"stageOvalGrad\" x1=\"36\" y1=\"20\" x2=\"324\" y2=\"278\" gradientUnits=\"userSpaceOnUse\"> <stop offset=\"0%\" stop-color=\"#C8E0CA\" stop-opacity=\"0.94\"></stop> <stop offset=\"100%\" stop-color=\"#C8E0CA\" stop-opacity=\"0.45\"></stop> </linearGradient> </defs> <path d=\"M34 154C26 76 96 20 192 24C284 28 340 80 332 156C324 232 258 278 164 274C74 270 42 228 34 154Z\" fill=\"url(#stageOvalGrad)\"></path> </svg>"
+}
+const icons={
+ close:'M6 6l12 12M6 18L18 6',prev:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6',back:'M20 12H4m8-8-8 8 8 8',down:'M5 9l7 7 7-7',up:'M5 15l7-7 7 7',
+ watch:'M8 6l1-4h6l1 4M8 18l1 4h6l1-4M10 6h4q4 0 4 4v4q0 4-4 4h-4q-4 0-4-4v-4q0-4 4-4zm9 4v2',
+ settings:'M9.8 2h4.4l.6 2.8 2.2 1.3 2.7-.9 2.1 3.6-2.1 2.1v2.2l2.1 2.1-2.1 3.6-2.7-.9-2.2 1.3-.6 2.8H9.8l-.6-2.8L7 17.9l-2.7.9-2.1-3.6 2.1-2.1v-2.2L2.2 8.8l2.1-3.6 2.7.9 2.2-1.3z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+ pen:'M17 3l4 4L8 20l-5 1 1-5zM14 6l4 4',check:'M5 12l4 4 10-10',play:'M8 5v14l11-7z',download:'M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5',guide:'M4 4h6q2 0 2 2 0-2 2-2h6v15h-6q-2 0-2 2 0-2-2-2H4zM12 6v14'
+}
+const main=document.querySelector('main')
+const icon=(k,w=20)=>`<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="${icons[k]}"/></svg>`
+const action=(key,name,symbol,extras='')=>`<button class="circle" data-do="${key}" aria-label="${name}" ${extras}>${icons[symbol]?icon(symbol):symbol}</button>`
+const header=(name,back)=>`<header><h1>${name}</h1><div class="push">${action(back,'关闭','close')}</div></header>`
+const done='<button class="done" data-do="save">完成</button>'
+const cast=['momo','bunny','capy','shiba','duck','panda','tabby','kai','sunny']
+const names=['蹲蹲猴','蹲蹲兔','橘子水豚','吐司柴','泳镜鸭','竹叶熊猫','半醒猫','阿凯','阿阳']
+const frame=(i,n='portrait')=>`../../Phone/Poses/${cast[i]}/${n}.webp`
+const presets=[[3,10],[3,20],[4,15],[5,20]]
+// Fixed sample date and non-persistent data, separate from personal training history.
+const today=new Date(2026,11,27,12)
+const totals=new Map([[2,45],[4,60],[5,23],[8,65],[10,34],[12,52],[15,60],[17,46],[19,61],[22,45],[24,57],[26,39],[27,48]])
+let selected=today,expanded=true,goal=[3,20],buddy=0,draft,pick,page='home',previous='settings'
+const total=d=>d.getFullYear()===2026&&d.getMonth()===11?(totals.get(d.getDate())||0):0
+function ring(count,big=false){
+ const p=Math.min(1,count/(goal[0]*goal[1])), r=big?70:15, c=big?80:18, sw=big?14:2, a=p*2*Math.PI
+ return `<svg width="${2*c}" viewBox="0 0 ${2*c} ${2*c}" aria-hidden="true" fill="none" stroke-width="${sw}">
+ ${big?`<circle cx="80" cy="80" r="70" stroke="white" opacity=".74"/>`:''}
+ ${p?`<circle cx="${c}" cy="${c}" r="${r}" stroke="currentColor" pathLength="100" stroke-dasharray="${p*100} 100" stroke-linecap="round" transform="rotate(-90 ${c} ${c})"/>`:''}
+ ${big&&p?`<circle cx="${80+r*Math.sin(a)}" cy="${80-r*Math.cos(a)}" r="5" fill="#F7B318"/>`:''}</svg>`
+}
+function calendar(){
+ const y=selected.getFullYear(),m=selected.getMonth(),first=new Date(y,m,1,12),offset=(first.getDay()+6)%7
+ const length=expanded?new Date(y,m+1,0).getDate():7
+ const start=expanded?first:new Date(2026,11,21,12)
+ const dates=Array.from({length},(_,i)=>new Date(start.getFullYear(),start.getMonth(),start.getDate()+i,12))
+ const weekdays='一二三四五六日'.split('').map((_,i)=>`<span>${'日一二三四五六'[(i+(expanded?1:start.getDay()))%7]}</span>`).join('')
+ const cells=dates.map(d=>{
+   const count=total(d),active=+d===+selected,date=d.getDate()
+   return `<button data-do="day:${+d}" aria-pressed="${active}" aria-label="${d.getMonth()+1}月${date}日 ${count}次" ${d>today?'disabled':''}>
+    ${!active&&count?ring(count):''}<b>${date}</b>${count>goal[0]*goal[1]?'<span class="plus">+</span>':''}</button>`
+ }).join('')
+ return `<section><div class="row month"><button data-do="toggle" aria-expanded="${expanded}">${expanded?`${y}年${m+1}月`:'最近 7 天'}${icon(expanded?'down':'up',16)}</button><span class="push"></span>
+ ${+selected!==+today?'<button style="font-size:14px" data-do="today">今天</button>':''}
+ ${expanded?action('prev','上个月','prev')+action('next','下个月','next',m===11&&y===2026?'disabled':''):''}</div>
+ <div class="week">${weekdays}</div><div class="days">${'<span></span>'.repeat(expanded?offset:0)}${cells}</div></section>`
+}
+function home(){
+ const count=total(selected)
+ return `<header><h1 class="brand">蹲蹲</h1>${art.brand}<button class="chip push" data-do="guide">${icon('watch',16)}已连接</button>${action('settings','设置','settings')}</header>
+ <section class="hero">${art.hero}<div class="duo"><div class="dial">${ring(count,true)}<div>${+selected===+today?'今日深蹲':`${selected.getMonth()+1}月${selected.getDate()}日`}<b>${count}</b><span class="num">/ ${goal[0]*goal[1]} 次</span></div></div>
+ <button data-do="play" class="pose" aria-label="让${names[buddy]}做一个深蹲"><img src="${frame(buddy,0)}" alt="${names[buddy]}"></button></div>
+ <button class="target" data-do="goal">每日目标 <b>${goal[0]} 组 × ${goal[1]} 次</b>${icon('pen',16)}</button></section>${!count&&+selected===+today?'<p class="tip">在手表上开始第一组</p>':''}${calendar()}`
+}
+function goalPage(){
+ const step=(name,i,max)=>`<div class="row step">${name}<span class="push"></span>${action('less:'+i,'减少'+name,'−',draft[i]===1?'disabled':'')}<b>${draft[i]}</b>${action('more:'+i,'增加'+name,'+',draft[i]===max?'disabled':'')}</div>`
+ return `${header('每日目标','home')}<div class="body"><div class="total"><b aria-live="polite">${draft[0]*draft[1]}</b>次/天${art.goal}</div>
+ <div class="presets">${presets.map((v,i)=>`<button data-do="preset:${i}" aria-pressed="${v.every((n,j)=>n===draft[j])}"><b>${v.join('×')}</b></button>`).join('')}</div><div>${step('每日组数',0,20)}${step('每组次数',1,100)}</div></div>${done}`
+}
+function partners(){
+ return `${header('运动伙伴','settings')}<div class="body"><section><div class="stage">${art.partner}<img src="${frame(pick)}" alt="${names[pick]}">${action('play','播放深蹲动作','play')}</div><h2 class="name">${names[pick]}</h2></section>
+ <section class="cast">${names.map((name,i)=>`<button class="avatar" data-do="choose:${i}" aria-pressed="${i===pick}"><img alt="${name}" src="${frame(i)}">${i===pick?`<span class="check">${icon('check',14)}</span>`:''}</button>`).join('')}</section></div>${done}`
+}
+function settings(){
+ return `<header>${action('home','返回首页','back')}<h1>设置</h1></header>
+ <button class="item" data-do="partners"><img class="small" src="${frame(buddy)}" alt=""><span><span class="sub light">运动伙伴</span>${names[buddy]}</span><span class="push">${icon('next',16)}</span></button>
+ <section><h2>Apple Watch</h2><div class="row item">${icon('watch')}同步状态<span class="light push">已连接</span></div>
+ <button class="item" data-do="install">${icon('download')}手表安装指南<span class="push">${icon('next',16)}</span></button>
+ <button class="item" data-do="guide">${icon('guide')}深蹲计数指南<span class="push">${icon('next',16)}</span></button></section>
+ <section><h2>数据与隐私</h2><p class="light">训练记录默认保存在手表和配对的 iPhone 上。</p></section>`
+}
+function help(){
+ const setup=page==='install'
+ return `<header>${action(previous,'返回','back')}<h1>${setup?'手表安装指南':'深蹲计数指南'}</h1></header><section class="help">${setup?'<p>在配对的 iPhone 上打开 Watch App，在「我的手表」中找到「蹲蹲」，轻点「安装」。</p><p>安装完成后，在手表上打开「蹲蹲」。</p>':'<p>首次使用时，在手表上选择「首次校准」。表带贴合，双手靠近胸前，按提示完成 3 次深蹲。</p><p>轻点「开始深蹲」。每次起身稍停，训练结束时核对次数并保存。</p>'}</section>`
+}
+function draw(){
+ const render={home,goal:goalPage,partners,settings,install:help,guide:help}
+ main.innerHTML=`<article class="${page}">${render[page]()}</article>`
+}
+function navigate(next){
+ if(next==='goal') draft=[...goal]
+ if(next==='partners') pick=buddy
+ if(next==='install'||next==='guide') previous=page
+ page=next;draw();window.scrollTo(0,0)
+}
+function play(){
+ const img=main.querySelector('.pose img,.stage img'),i=page==='home'?buddy:pick
+ if(img.dataset.running)return
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){img.src=img.src.endsWith('/16.webp')?frame(i,page==='home'?0:'portrait'):frame(i,16);return}
+ const start=performance.now(),idle=img.src
+ img.dataset.running='yes'
+ function move(t){
+  if(!img.isConnected)return
+  const x=(t-start)/1120
+  if(x>=1){img.src=idle;delete img.dataset.running;return}
+  const pose=Math.round(8-8*Math.cos(2*Math.PI*x))
+  if(!img.src.endsWith(`/${pose}.webp`))img.src=frame(i,pose)
+  requestAnimationFrame(move)
+ }
+ requestAnimationFrame(move)
+}
+main.onclick=e=>{
+ const btn=e.target.closest('button');if(!btn||btn.disabled)return
+ const [key,value]=btn.dataset.do.split(':'),i=Number(value)
+ switch(key){
+ case 'play':return play()
+ case 'day':selected=new Date(i);break
+ case 'today':selected=today;break
+ case 'toggle':expanded=!expanded;if(!expanded&&selected<new Date(2026,11,21,12))selected=today;break
+ case 'next':case 'prev':{
+   const y=selected.getFullYear(),m=selected.getMonth()+(key==='next'?1:-1)
+   const d=Math.min(selected.getDate(),new Date(y,m+1,0).getDate())
+   selected=new Date(Math.min(+today,+new Date(y,m,d,12)));break
+ }
+ case 'choose':pick=i;break
+ case 'preset':draft=[...presets[i]];break
+ case 'more':draft[i]++;break
+ case 'less':draft[i]--;break
+ case 'save':if(page==='goal'){goal=draft;return navigate('home')}buddy=pick;return navigate('settings')
+ default:return navigate(key)
+ }
+ draw();main.querySelector(`[data-do="${btn.dataset.do}"]`)?.focus({preventScroll:true})
+}
+let drag
+main.onpointerdown=e=>{drag=e.target.closest('.hero')?[e.clientX,e.clientY]:null}
+main.onpointerup=e=>{
+ if(!drag)return
+ const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=null
+ if(Math.abs(dx)>Math.max(28,Math.abs(dy)*1.5)){buddy=(buddy+cast.length+(dx<0?1:-1))%cast.length;draw()}
+}
+draw()
+</script>
+</html>

@@ -1,0 +1,48 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { productionConfig } from './providers.js'
+import { service } from './server.js'
+
+test('deployment configuration and persistent recovery', async t => {
+  const dir = mkdtempSync(join(tmpdir(),'dundun-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const key = join(dir,'test.p8')
+  const db = join(dir,'test.sqlite')
+  Object.assign(process.env, {APPLE_KEY_ID:'ABCDEF1234',APPLE_TEAM_ID:'ABCDEFGHIJ',APPLE_CLIENT_ID:'app.dundun.test',
+    WX_APP_ID:'wx0123456789abcdef',WX_APP_SECRET:'a'.repeat(32),WX_LINK_PATH:'/wechat/',DB_FILE:db,APPLE_KEY_FILE:key})
+  await assert.rejects(productionConfig(), /signing key/)
+  const {privateKey} = generateKeyPairSync('ec',{namedCurve:'P-256'})
+  writeFileSync(key,privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600})
+  const association = await productionConfig()
+  process.env.WX_APP_SECRET = ''
+  await assert.rejects(productionConfig(), /WX_APP_ID/)
+  process.env.WX_APP_ID = ''
+  assert.deepEqual(await productionConfig(), association)
+  async function start() {
+    const server = service(db,async ()=> 'test',association)
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+    return {get:(path,options)=>fetch(`http://127.0.0.1:${server.address().port}/${path}`,options),
+      stop:()=>new Promise(resolve=>server.close(resolve))}
+  }
+  const first = await start()
+  let token
+  try {
+    const result = await first.get('.well-known/apple-app-site-association')
+    assert.equal(result.status,200)
+    assert.deepEqual((await result.json()).applinks.details,[{appIDs:['ABCDEFGHIJ.app.dundun.test'],components:[{'/':'/wechat/*'}]}])
+    const session = await first.get('login',{method:'POST',body:JSON.stringify({provider:'wechat',code:'one'})})
+    token = (await session.json()).token
+    const backup = await first.get('sync',{method:'POST',headers:{authorization:`Bearer ${token}`},body:JSON.stringify({goal:75,companion:'duck',workouts:[]})})
+    assert.equal(backup.status,200)
+  } finally { await first.stop() }
+  const second = await start()
+  try {
+    assert.equal((await (await second.get('healthz')).json()).ok,true)
+    const restore = await second.get('sync',{method:'POST',headers:{authorization:`Bearer ${token}`},body:JSON.stringify({goal:60,companion:'momo',workouts:[]})})
+    assert.equal((await restore.json()).goal,75)
+  } finally { await second.stop() }
+})

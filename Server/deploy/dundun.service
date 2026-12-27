@@ -1,0 +1,22 @@
+[Unit]
+Description=DunDun account and backup API
+After=network-online.target
+
+[Service]
+User=dundun
+Group=dundun
+WorkingDirectory=/opt/dundun
+EnvironmentFile=/etc/dundun/account.env
+ExecStart=/usr/bin/node /opt/dundun/server.js
+Restart=on-failure
+RestartSec=5
+StateDirectory=dundun
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
