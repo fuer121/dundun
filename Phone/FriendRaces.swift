@@ -80,7 +80,7 @@ private struct RaceSummary: View {
             }
             Text(status).font(.subheadline.bold())
             if game.state == .active || game.state == .finished {
-                RaceScores(game: game, showDays: game.state == .active, send: send)
+                RaceScores(game: game, send: send, expanded: game.state == .active)
             } else if game.isGroup && game.state != .received {
                 ForEach(game.members.indices, id: \.self) { i in
                     let person = game.members[i]

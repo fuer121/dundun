@@ -28,7 +28,7 @@ struct RaceSettlement: View {
                             Text("· 北京时间")
                         }.font(.caption).foregroundStyle(Color.muted).environment(\.timeZone, FriendRace.zone)
                     }.padding(.horizontal, Spacing.page)
-                    RaceScores(game: game, showDays: true, send: send).padding(.horizontal, Spacing.page)
+                    RaceScores(game: game, send: send).padding(.horizontal, Spacing.page)
                     Button("返回竞赛", action: close).buttonStyle(PillStyle()).padding(Spacing.page)
                 }
             }
