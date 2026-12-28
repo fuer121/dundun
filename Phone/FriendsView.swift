@@ -30,8 +30,60 @@ struct FriendsView: View {
     @State private var message: String?
     @State private var draft: RaceDraft?
     @State private var searchResult: FriendSearchResult?
+    @State private var resultRound: String?
 
     var body: some View {
+        let cutoff = nextCutoff
+        Group {
+            if let resultRound, store.login == session,
+               let game = data?.competitions.first(where: { $0.round == resultRound && $0.state == .finished }) {
+                RaceSettlement(game: game, send: send) { self.resultRound = nil }
+            } else {
+                home
+            }
+        }
+        .disabled(loading)
+        .overlay { if loading && data == nil { ProgressView() } }
+        .task { await perform(.init(action: "list")) }
+        .task(id: cutoff) {
+            guard let cutoff else { return }
+            do {
+                try await Task.sleep(for: .seconds(max(0, cutoff.timeIntervalSinceNow + 1)))
+                refresh()
+            } catch {}
+        }
+        .onChange(of: phase) { _, value in if value == .active { refresh() } }
+        .onChange(of: store.syncing) { _, syncing in
+            if !syncing && (data?.ranking == true || data?.competitions.contains { $0.state == .active } == true) {
+                refresh()
+            }
+        }
+        .sheet(item: $draft) { initial in
+            if let data {
+                RaceComposer(friends: data.friends, supportsGroups: data.races != nil, initial: initial) { command in
+                    section = .races
+                    send(command)
+                }
+            }
+        }
+        .alert("好友", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("好") { message = nil }
+        } message: { Text(message ?? "") }
+    }
+
+    private var nextCutoff: Date? {
+        guard let data else { return nil }
+        let now = Date.now
+        let games = data.competitions
+        var deadlines = games.filter { $0.state != .finished && $0.end > now }.map(\.end)
+        if data.ranking == true || games.contains(where: { $0.state == .active }),
+           let midnight = FriendRace.calendar.dateInterval(of: .day, for: now)?.end {
+            deadlines.append(midnight)
+        }
+        return deadlines.min()
+    }
+
+    private var home: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.horizontal, Spacing.page).padding(.top, Spacing.page)
             ScrollViewReader { proxy in
@@ -52,27 +104,6 @@ struct FriendsView: View {
                 }
             }
         }
-        .disabled(loading)
-        .overlay { if loading && data == nil { ProgressView() } }
-        .task { await perform(.init(action: "list")) }
-        .onChange(of: phase) { _, value in if value == .active { refresh() } }
-        .onChange(of: store.syncing) { _, syncing in
-            if !syncing && (data?.ranking == true || data?.competitions.contains { $0.state == .active } == true) {
-                refresh()
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refresh() }
-        .sheet(item: $draft) { initial in
-            if let data {
-                RaceComposer(friends: data.friends, supportsGroups: data.races != nil, initial: initial) { command in
-                    section = .races
-                    send(command)
-                }
-            }
-        }
-        .alert("好友", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("好") { message = nil }
-        } message: { Text(message ?? "") }
     }
 
     private var header: some View {
@@ -121,7 +152,8 @@ struct FriendsView: View {
         switch section {
         case .races:
             FriendRaces(games: data.competitions, hasFriends: !data.friends.isEmpty,
-                        backup: store.accounts.active.backup, add: showSearch, compose: compose, send: send)
+                        backup: store.accounts.active.backup, add: showSearch, compose: compose, send: send,
+                        settle: { resultRound = $0 })
         case .ranking:
             FriendRanking(data: data, mine: data.myNumber ?? store.accounts.active.member?.number, send: send)
         case .people:

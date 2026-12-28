@@ -25,10 +25,12 @@
 		635E2F29FA82191D64F3D616 /* MotionDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79E368CA14360ADEC76A75B7 /* MotionDetector.swift */; };
 		68B40E561D1A2B7CA1B83D3F /* AccountArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3D40A49B08DBE2122FFB857 /* AccountArchive.swift */; };
 		6AACC342FEECF0A5FEAE66FC /* TrainingCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85A3A3E5151B6D43F5BD165C /* TrainingCalendar.swift */; };
+		6C5D7BEF598F204ECBD9D897 /* RaceScores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4451374A68661541538A740F /* RaceScores.swift */; };
 		6CF9E7162804CC138B2102E1 /* FriendRoster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 390947B055356043635B6726 /* FriendRoster.swift */; };
 		76440CF08F03A22A37140556 /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59672B8B4735CEB980240E6C /* WorkoutStore.swift */; };
 		7BCE2DBB6F54605265163584 /* FriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC984C2D1739599B06118615 /* FriendsView.swift */; };
 		8ACB9B976CF3F61BA67FBE2B /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59672B8B4735CEB980240E6C /* WorkoutStore.swift */; };
+		8DE67D57D2F20335447FDC2A /* RaceSettlement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32EBB4B21D54FB4DE50FC822 /* RaceSettlement.swift */; };
 		985EEC5B8620ACCF2CA85634 /* WorkoutController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F5A824DACB0413AB89CEC2F /* WorkoutController.swift */; };
 		B409571E3C9F82823F6293DE /* MotionDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79E368CA14360ADEC76A75B7 /* MotionDetector.swift */; };
 		B966C3EC5576AE87DD454CA8 /* Accounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34F26B42A3CD7DE061064EB9 /* Accounts.swift */; };
@@ -69,8 +71,10 @@
 		0AFBF450F1592F8F6A70847F /* DailySummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailySummary.swift; sourceTree = "<group>"; };
 		21CC6BC5E4C420F716608F37 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
 		2836489F8F5F9804502A18FA /* DunDun.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = DunDun.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		32EBB4B21D54FB4DE50FC822 /* RaceSettlement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceSettlement.swift; sourceTree = "<group>"; };
 		34F26B42A3CD7DE061064EB9 /* Accounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts.swift; sourceTree = "<group>"; };
 		390947B055356043635B6726 /* FriendRoster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendRoster.swift; sourceTree = "<group>"; };
+		4451374A68661541538A740F /* RaceScores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceScores.swift; sourceTree = "<group>"; };
 		4D9932EA6D2A36B8A0BD1F2C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		581AB8CCD7546AFEC833CC92 /* FriendRaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendRaces.swift; sourceTree = "<group>"; };
 		59672B8B4735CEB980240E6C /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
@@ -166,6 +170,8 @@
 				DC984C2D1739599B06118615 /* FriendsView.swift */,
 				BCF389459FAD59A1ECE2A255 /* PhoneApp.swift */,
 				91F584FB6873A2E88AC0F6B2 /* PrivacyInfo.xcprivacy */,
+				4451374A68661541538A740F /* RaceScores.swift */,
+				32EBB4B21D54FB4DE50FC822 /* RaceSettlement.swift */,
 				A78C2AEAA7EF552BE82C81E4 /* Sheets.swift */,
 				85A3A3E5151B6D43F5BD165C /* TrainingCalendar.swift */,
 				67FB7EE6ABA4F87AFE574E9A /* WeChat.swift */,
@@ -292,6 +298,8 @@
 				635E2F29FA82191D64F3D616 /* MotionDetector.swift in Sources */,
 				294626F9003315FDE27D1049 /* Palette.swift in Sources */,
 				F5829228F5B256BDF03135F5 /* PhoneApp.swift in Sources */,
+				6C5D7BEF598F204ECBD9D897 /* RaceScores.swift in Sources */,
+				8DE67D57D2F20335447FDC2A /* RaceSettlement.swift in Sources */,
 				37C8C3E72BA34B7B3D102AE4 /* Sheets.swift in Sources */,
 				6AACC342FEECF0A5FEAE66FC /* TrainingCalendar.swift in Sources */,
 				151CA741E964BA0453CC8EE7 /* WeChat.swift in Sources */,

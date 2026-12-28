@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { challenges } from './challenges.js'
 import { races } from './races.js'
+import { beijingMidnight, competition } from './competition.js'
 
 function requireThat(ok, status = 400) {
   if (!ok) throw Object.assign(new Error(), {status})
@@ -10,9 +11,9 @@ function requireThat(ok, status = 400) {
 function rankingWindow(time) {
   const offset = 8 * 3600000
   const date = new Date(time + offset)
-  const day = date.setUTCHours(0,0,0,0) - offset
+  const day = beijingMidnight(time)
   const week = day - (date.getUTCDay()+6)%7 * 86400000
-  const month = date.setUTCDate(1) - offset
+  const month = day - (date.getUTCDate()-1) * 86400000
   return [day,week,month,Math.min(week,month),time].map(ms => (ms-Date.UTC(2001,0,1))/1000)
 }
 
@@ -25,6 +26,7 @@ export function friends(db, now = Date.now) {
     CREATE UNIQUE INDEX IF NOT EXISTS friend_pair ON friendships(min(sender,recipient),max(sender,recipient));
     CREATE INDEX IF NOT EXISTS friend_sender ON friendships(sender);
     CREATE INDEX IF NOT EXISTS friend_recipient ON friendships(recipient);
+    CREATE TABLE IF NOT EXISTS race_requests(link TEXT PRIMARY KEY REFERENCES friendships ON DELETE CASCADE);
     CREATE TABLE IF NOT EXISTS friend_notes(
       link TEXT NOT NULL REFERENCES friendships ON DELETE CASCADE,
       user TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -34,12 +36,15 @@ export function friends(db, now = Date.now) {
     CREATE TABLE IF NOT EXISTS friend_limits(user TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE,
       start INTEGER NOT NULL, attempts INTEGER NOT NULL);`)
   const sql = text => db.prepare(text)
-  const games = challenges(db, now)
-  const groups = races(db, now)
-  const list = sql(`SELECT f.link,number,nickname,avatar,remark,
+  const games = challenges(db)
+  const groups = races(db)
+  const scores = competition(db)
+  const list = sql(`SELECT f.link,profiles.user AS other,
+    CASE WHEN accepted=0 AND sender=? AND r.link IS NOT NULL THEN '' ELSE number END AS number,nickname,avatar,remark,
     CASE WHEN accepted THEN 'friend' WHEN sender=? THEN 'outgoing' ELSE 'incoming' END AS state
     FROM friendships f JOIN profiles ON profiles.user=CASE WHEN sender=? THEN recipient ELSE sender END
     LEFT JOIN friend_notes n ON n.link=f.link AND n.user=?
+    LEFT JOIN race_requests r ON r.link=f.link
     WHERE sender=? OR recipient=? ORDER BY f.rowid DESC`)
   const visible = sql('SELECT 1 FROM discoverable WHERE user=?')
   const profile = sql('SELECT number FROM profiles WHERE user=?')
@@ -57,11 +62,13 @@ export function friends(db, now = Date.now) {
     GROUP BY p.number ORDER BY p.number`)
   function handle(id, command) {
     const {action, number, link, enabled, round, remark} = command
+    const time = now()
+    scores.settle(id,time)
     let match = null
     if (['invite','join','dismiss'].includes(action)) {
-      games.act(id,action,link,round)
+      games.act(id,action,link,round,time)
     } else if (['createRace','joinRace','leaveRace','startRace'].includes(action)) {
-      groups.act(id,command)
+      groups.act(id,command,time)
     } else if (action === 'remark') {
       requireThat(typeof link === 'string' && typeof remark === 'string')
       const value = remark.trim().normalize('NFC')
@@ -78,22 +85,30 @@ export function friends(db, now = Date.now) {
       requireThat(typeof enabled === 'boolean')
       if (enabled) sql('INSERT OR IGNORE INTO discoverable VALUES(?)').run(id)
       else sql('DELETE FROM discoverable WHERE user=?').run(id)
-    } else if (action === 'search' || action === 'request') {
-      requireThat(typeof number === 'string' && /^[1-9]\d{8}$/.test(number))
+    } else if (action === 'search' || action === 'request' || action === 'requestRacer') {
+      const inRace = action === 'requestRacer'
+      requireThat(inRace || (typeof number === 'string' && /^[1-9]\d{8}$/.test(number)))
       const now = Date.now()
       sql('DELETE FROM friend_limits WHERE user=? AND start<=?').run(id,now-60000)
       const quota = sql(`INSERT INTO friend_limits VALUES(?,?,1) ON CONFLICT(user)
         DO UPDATE SET attempts=attempts+1 WHERE attempts<20`).run(id,now)
       requireThat(quota.changes === 1,429)
-      const target = sql(`SELECT profiles.user,number,nickname,avatar FROM profiles
+      const target = inRace ? {user:groups.contact(id,round,command.ticket,time)} :
+        sql(`SELECT profiles.user,number,nickname,avatar FROM profiles
         JOIN discoverable USING(user) WHERE number=? AND user<>?`).get(number,id)
       if (action === 'search') {
         if (target) match = {number,nickname:target.nickname,avatar:target.avatar}
       } else {
         requireThat(target,409)
-        const result = sql('INSERT INTO friendships(link,sender,recipient) VALUES(?,?,?) ON CONFLICT DO NOTHING')
-          .run(randomUUID(),id,target.user)
-        requireThat(result.changes === 1,409)
+        const request = randomUUID()
+        db.exec('BEGIN IMMEDIATE')
+        try {
+          const result = sql('INSERT INTO friendships(link,sender,recipient) VALUES(?,?,?) ON CONFLICT DO NOTHING')
+            .run(request,id,target.user)
+          requireThat(result.changes === 1,409)
+          if (inRace) sql('INSERT INTO race_requests VALUES(?)').run(request)
+          db.exec('COMMIT')
+        } catch (error) { db.exec('ROLLBACK'); throw error }
       }
     } else if (action !== 'list') {
       requireThat(typeof link === 'string' && link.length === 36)
@@ -106,16 +121,16 @@ export function friends(db, now = Date.now) {
       requireThat(typeof action === 'string' && Object.hasOwn(operations,action))
       requireThat(sql(operations[action]).run(link,id).changes === 1,409)
     }
-    const people = list.all(id,id,id,id,id)
-    for (const person of people) {
-      if (person.state === 'friend') person.challenge = games.view(id,person.link)
-    }
+    const people = list.all(id,id,id,id,id,id).map(({other,...person})=>{
+      if (person.state === 'friend') {
+        person.challenge = games.view(id,person.link,other,time,scores)
+        person.history = scores.history(id,other)
+      }
+      return person
+    })
     const ranking = !!ranked.get(id)
-    return {myNumber:profile.get(id).number,discoverable:!!visible.get(id),people,match,races:groups.view(id),ranking,
-      board:ranking ? board.all(id,id,id,...rankingWindow(now())) : []}
+    return {myNumber:profile.get(id).number,discoverable:!!visible.get(id),people,match,races:groups.view(id,time,scores),ranking,
+      board:ranking ? board.all(id,id,id,...rankingWindow(time)) : []}
   }
-  return {handle,record(id,workout) {
-    games.record(id,workout)
-    groups.record(id,workout)
-  }}
+  return {handle,record:(id,workout)=>scores.record(id,workout,now()),settle:id=>scores.settle(id,now())}
 }

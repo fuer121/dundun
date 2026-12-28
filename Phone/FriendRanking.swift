@@ -68,10 +68,13 @@ struct FriendScore {
     let name: String
     let mine: Bool
     let count: Int
+    var contact: FriendRace.Contact?
 }
 
 struct ScoreTable: View {
     let scores: [FriendScore]
+    var round: String?
+    var send: ((FriendCommand) -> Void)?
 
     private var standings: [(rank: Int, score: FriendScore)] {
         var rank = 0
@@ -91,10 +94,14 @@ struct ScoreTable: View {
                 let row = sorted[index]
                 let score = row.score
                 VStack(spacing: 5) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 8) {
                         Text(String(format: "%02ld", row.rank)).font(.result(24))
                             .foregroundStyle(score.mine ? Color.volt : Color.muted)
+                            .accessibilityLabel("第 \(row.rank) 名")
                         Text(score.name).font(.headline).lineLimit(1)
+                        if let contact = score.contact, let round, let send {
+                            RacerButton(name: score.name, contact: contact, round: round, send: send)
+                        }
                         Spacer(minLength: 0)
                         Text(String(score.count)).font(.result(32)).fixedSize()
                         Text("次").font(.caption).foregroundStyle(Color.muted)
@@ -104,8 +111,7 @@ struct ScoreTable: View {
                             .frame(width: proxy.size.width * CGFloat(score.count) / CGFloat(leader))
                     }.frame(height: 4).background(Color.line)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("第 \(row.rank) 名，\(score.name)，\(score.count) 次")
+                .accessibilityElement(children: score.contact == nil ? .combine : .contain)
             }
         }
     }

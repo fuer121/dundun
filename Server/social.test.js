@@ -67,13 +67,14 @@ test('private remarks and opt-in rankings respect friendship, calendar boundarie
 test('host starts a shared clock, only accepted guests score and a removed friend loses access',async t=>{
   let now = Date.UTC(2026,11,28)
   const {a,b,c,d,act,sync,connect,post} = await setup(t,()=>now)
-  const links = [await connect(a,b),await connect(a,c),await connect(a,d)]
+  const links = [await connect(a,b),await connect(a,c)]
+  await act(a,'createRace',{links:[...links,await connect(a,d)]},400)
   await act(b,'createRace',{links},409)
   await act(a,'createRace',{links:[links[0],links[0]]},400)
   await act(a,'remark',{link:links[0],remark:'私人备注'})
   const [invite]=(await act(a,'createRace',{links})).races
   const round={round:invite.round}
-  assert.equal(invite.total,4)
+  assert.equal(invite.total,3)
   assert.ok(invite.members.some(m=>m.name==='私人备注'))
   assert.equal((await act(b,'list')).races[0].members.length,2)
   await act(a,'startRace',round,409)
@@ -87,7 +88,7 @@ test('host starts a shared clock, only accepted guests score and a removed frien
   now+=day
   const [game]=(await act(a,'startRace',round)).races
   assert.equal(game.total,3)
-  assert.equal(game.deadline*1000,now+7*day)
+  assert.equal(game.deadline*1000,Date.UTC(2027,0,4,16))
   assert.deepEqual((await act(d,'list')).races,[])
   await act(d,'joinRace',round,409)
   await act(b,'leaveRace',round,409)
@@ -95,11 +96,18 @@ test('host starts a shared clock, only accepted guests score and a removed frien
   await sync(b,workout(now-1,70),first,first)
   await sync(a,workout(now,31))
   await sync(c,workout(now,31))
-  now+=7*day
+  const midnight=Date.UTC(2026,11,29,16)
+  now=game.deadline*1000-1
+  await sync(b,workout(midnight-1,1),workout(midnight,2),workout(now,1))
+  now=game.deadline*1000
   await sync(b,workout(now-60,99))
   const [result]=(await act(c,'list')).races
   assert.equal(result.state,'finished')
-  assert.deepEqual(result.members.map(m=>m.score),[31,25,31])
+  assert.deepEqual(result.members.map(m=>m.score),[31,29,31])
+  assert.deepEqual(result.members[1].days,[26,2,0,0,0,0,1])
+  const {people} = await act(a,'list')
+  assert.deepEqual(people.find(f=>f.number===b.number).history,{wins:1,losses:0,draws:0})
+  assert.deepEqual(people.find(f=>f.number===c.number).history,{wins:0,losses:0,draws:1})
   await act(b,'remove',{link:links[0]})
   assert.deepEqual((await act(b,'list')).races,[])
   await post(a,'delete',{provider:'apple',code:'阿信'})
@@ -135,12 +143,87 @@ test('a host can start with one acceptance and the result expires seven days aft
   assert.equal(started.total,2)
   assert.equal(started.state,'active')
   await act(a,'startRace',round,409)
+  assert.deepEqual((await act(c,'list')).races,[])
+  await act(c,'joinRace',round,409)
   await sync(c,workout(now,90))
   await sync(b,workout(now,42))
-  now+=14*day-1
+  now=started.deadline*1000+7*day-1
   const [finished]=(await act(a,'list')).races
   assert.equal(finished.state,'finished')
   assert.deepEqual(finished.members.map(m=>m.score),[0,42])
   now+=1
-  assert.deepEqual((await act(b,'list')).races,[])
+  const {races,people}=await act(b,'list')
+  assert.deepEqual(races,[])
+  assert.deepEqual(people[0].history,{wins:1,losses:0,draws:0})
+})
+
+test('seven Beijing dates begin on the start day; history survives an unseen rematch',async t=>{
+  let now=Date.UTC(2026,11,28,15,10)
+  const {a,b,act,sync,connect}=await setup(t,()=>now)
+  const link=await connect(a,b)
+  const game=async()=>{
+    const {round}=(await act(a,'invite',{link})).people[0].challenge
+    await act(b,'join',{link,round})
+  }
+  await game()
+  const start=now
+  const midnight=Date.UTC(2026,11,28,16)
+  now=midnight+6*day-1
+  const first=workout(midnight-1,10)
+  await sync(a,workout(start-1,30),first,first,...[1,2,3,4,5,6].map(n=>workout(midnight+(n-1)*day,n)))
+  await sync(b,workout(start,12))
+  const [active]=(await act(a,'list')).people
+  assert.equal(active.challenge.deadline*1000,Date.UTC(2027,0,3,16))
+  assert.deepEqual(active.challenge.myDays,[10,1,2,3,4,5,6])
+  assert.equal(active.challenge.mine,31)
+  assert.deepEqual(active.history,{wins:0,losses:0,draws:0})
+  now++
+  await sync(a,workout(now-1,21))
+  assert.equal((await act(a,'list')).people[0].challenge.mine,31)
+  await game()
+  await sync(b,workout(now,5))
+  now+=7*day
+  await game()
+  now+=7*day
+  for (const u of [a,b,b]) assert.deepEqual((await act(u,'list')).people[0].history,{wins:1,losses:1,draws:1})
+})
+
+test('only joined racers can request each other; requests stay private until accepted',async t=>{
+  let now=Date.now()
+  const {a,b,c,d,act,sync,connect}=await setup(t,()=>now)
+  const links=[await connect(a,b),await connect(a,c)]
+  await act(c,'visibility',{enabled:false})
+  const [invite]=(await act(a,'createRace',{links})).races
+  const round={round:invite.round}
+  const [waiting]=(await act(b,'joinRace',round)).races
+  assert.ok(waiting.members.every(m=>!m.contact))
+  await act(c,'joinRace',round)
+  const peer=list=>list.races[0].members.find(m=>!m.mine && !m.host).contact
+  const {ticket,state}=peer(await act(b,'list'))
+  assert.equal(state,'available')
+  const args={...round,ticket}
+  await act(d,'requestRacer',args,409)
+  await act(c,'requestRacer',args,409)
+  await act(b,'requestRacer',{...args,round:crypto.randomUUID()},409)
+  await act(a,'startRace',round)
+  const sent=await act(b,'requestRacer',args)
+  assert.equal(peer(sent).state,'outgoing')
+  assert.ok(!JSON.stringify(sent).includes(c.number))
+  assert.ok(!JSON.stringify(sent).includes(c.id))
+  await act(b,'requestRacer',args,409)
+  const received=peer(await act(c,'list'))
+  assert.equal(received.state,'incoming')
+  await act(c,'reject',{link:received.link})
+  assert.equal(peer(await act(b,'list')).state,'available')
+  await sync(b,workout(now,11))
+  now+=7*day
+  await act(b,'requestRacer',args)
+  const {link}=peer(await act(c,'list'))
+  await act(c,'accept',{link})
+  const result=await act(b,'list')
+  assert.equal(peer(result),undefined)
+  assert.deepEqual(result.people.find(p=>p.number===c.number).history,{wins:1,losses:0,draws:0})
+  await act(b,'remove',{link})
+  now+=7*day
+  await act(b,'requestRacer',args,409)
 })

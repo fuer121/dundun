@@ -91,6 +91,7 @@ export function service(file, verify = identify, association, sms = null, challe
     else if (path === '/delete') {
       check(body.provider === user.provider,403)
       await auth(body,user.subject)
+      social.settle(id)
       sql('DELETE FROM users WHERE id=?').run(id)
     } else if (path === '/session' || path === '/sync') {
       sql('UPDATE sessions SET expires=? WHERE token=?').run(Date.now()+lifetime,key)

@@ -16,6 +16,7 @@ struct FriendRoster: View {
     @State private var copied = false
     @State private var removing: FriendCard?
     @State private var editing: FriendCard?
+    @State private var expanded: String?
     @FocusState private var input: Bool
 
     private var mine: String? { data.myNumber ?? store.accounts.active.member?.number }
@@ -104,36 +105,79 @@ struct FriendRoster: View {
         }
     }
 
-    private func row(_ person: FriendCard) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+    private func identity(_ person: FriendCard) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
                 Text(person.name).font(.headline).lineLimit(2)
-                Text(person.remark == nil ? person.number : "\(person.nickname) · \(person.number)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(Color.muted)
+                if person.history != nil {
+                    Image(systemName: expanded == person.id ? "chevron.up" : "chevron.down")
+                        .font(.caption.bold()).foregroundStyle(Color.muted)
+                }
             }
-            Spacer(minLength: 0)
-            switch person.state {
-            case "incoming":
-                Button("拒绝", role: .destructive) { send(.init(action: "reject", link: person.link)) }.frame(minHeight: 44)
-                Button("接受") { send(.init(action: "accept", link: person.link)) }.buttonStyle(FriendButton())
-            case "outgoing":
-                Button("撤回") { send(.init(action: "cancel", link: person.link)) }.frame(minHeight: 44)
-            case "friend":
-                Menu {
-                    if data.races != nil {
-                        Button(person.remark == nil ? "添加备注" : "修改备注", systemImage: "pencil") {
-                            editing = person
-                        }
+            let detail = person.remark == nil ? person.number : "\(person.nickname) · \(person.number)"
+            Text(detail.isEmpty ? "竞赛成员 · 等待通过" : detail)
+                .font(.caption.monospacedDigit()).foregroundStyle(Color.muted)
+        }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(Rectangle())
+    }
+
+    private func row(_ person: FriendCard) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                if person.history != nil {
+                    Button {
+                        expanded = expanded == person.id ? nil : person.id
+                    } label: { identity(person) }
+                        .accessibilityHint(expanded == person.id ? "收起交手战绩" : "查看交手战绩")
+                } else {
+                    identity(person)
+                }
+                actions(person)
+            }.frame(minHeight: 60)
+            if expanded == person.id, let history = person.history {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("我与\(person.name) · 交手 \(history.games) 场").font(.subheadline.bold())
+                    HStack(spacing: 24) {
+                        statistic("胜", history.wins, .volt)
+                        statistic("负", history.losses, .ink)
+                        statistic("平", history.draws, .muted)
                     }
-                    Button("发起竞赛", systemImage: "flag.checkered") { compose(person.link) }
-                    Button("删除好友", systemImage: "person.badge.minus", role: .destructive) { removing = person }
-                } label: {
-                    Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
-                }.accessibilityLabel("管理好友\(person.name)")
-            default:
-                Button("申请添加") { send(.init(action: "request", number: person.number)) }.buttonStyle(FriendButton())
+                    Note(history.games == 0 ? "还没有已结束的共同竞赛。" : "含双人赛和三人赛，按每场你和对方的累计次数比较。")
+                }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.surface)
+                    .padding(.bottom, 8)
             }
-        }.frame(minHeight: 60).overlay(alignment: .bottom) { Rule() }
+            Rule()
+        }
+    }
+
+    private func statistic(_ title: String, _ count: Int, _ color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(String(count)).font(.result(34)).foregroundStyle(color)
+            Text(title).font(.footnote.bold())
+        }.accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func actions(_ person: FriendCard) -> some View {
+        switch person.state {
+        case "incoming":
+            Button("拒绝", role: .destructive) { send(.init(action: "reject", link: person.link)) }.frame(minHeight: 44)
+            Button("接受") { send(.init(action: "accept", link: person.link)) }.buttonStyle(FriendButton())
+        case "outgoing":
+            Button("撤回") { send(.init(action: "cancel", link: person.link)) }.frame(minHeight: 44)
+        case "friend":
+            Menu {
+                if data.races != nil {
+                    Button(person.remark == nil ? "添加备注" : "修改备注", systemImage: "pencil") {
+                        editing = person
+                    }
+                }
+                Button("发起竞赛", systemImage: "flag.checkered") { compose(person.link) }
+                Button("删除好友", systemImage: "person.badge.minus", role: .destructive) { removing = person }
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
+            }.accessibilityLabel("管理好友\(person.name)")
+        default:
+            Button("申请添加") { send(.init(action: "request", number: person.number)) }.buttonStyle(FriendButton())
+        }
     }
 }
 

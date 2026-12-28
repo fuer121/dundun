@@ -34,7 +34,8 @@ test('seven-day challenge: consent, scoring window, retries, final result and re
   await act(outsider,'join',invite.round,409)
   now+=3600000
   const game=await act(b,'join',invite.round)
-  assert.equal(game.deadline*1000,now+week)
+  // Dec 24, 09:00 Beijing: the seventh day ends at the start of Dec 31.
+  assert.equal(game.deadline*1000,Date.UTC(2026,11,30,16))
   assert.equal(game.state,'active')
   await act(a,'invite',null,409)
   await act(a,'dismiss',game.round,409)
@@ -44,12 +45,13 @@ test('seven-day challenge: consent, scoring window, retries, final result and re
   await sync(a,workout(50,-1),first,first,workout(90,week))
   await sync(a,first)
   await sync(outsider,workout(30,0))
-  now+=week-1
+  now=game.deadline*1000-1
   await sync(b,workout(25,-60000))
-  assert.deepEqual(await act(a,'list'),{...game,mine:20,theirs:25})
+  const dayOne=[20,0,0,0,0,0,0],daySeven=[0,0,0,0,0,0,25]
+  assert.deepEqual(await act(a,'list'),{...game,mine:20,theirs:25,myDays:dayOne,theirDays:daySeven})
   now++
   await sync(a,workout(10,-3600000),workout(40,0))
-  assert.deepEqual(await act(b,'list'),{...game,mine:25,theirs:20,state:'finished'})
+  assert.deepEqual(await act(b,'list'),{...game,mine:25,theirs:20,state:'finished',myDays:daySeven,theirDays:dayOne})
   const next=await act(b,'invite')
   assert.equal(next.mine,0)
   now+=week
