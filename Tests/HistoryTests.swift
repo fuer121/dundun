@@ -32,4 +32,46 @@ final class HistoryTests: XCTestCase {
         XCTAssertFalse(Workout(id: UUID(), startedAt: Date(), duration: .infinity, count: 5, detected: 2, confidence: nil).isValid)
         XCTAssertFalse(Workout(id: UUID(), startedAt: Date(), duration: 11, count: 2, detected: 2, confidence: 9).isValid)
     }
+
+    func testSetAndGoalFeedbackAcrossWorkoutsAndExtraSets() {
+        let goal = DailyGoal(sets: 3, repsPerSet: 10)
+        // The first workout stopped three reps short of a set.
+        var progress = DailyProgress(goal: goal, saved: 7)
+        XCTAssertEqual(progress.repsInSet, 7)
+        let completions = (1...44).compactMap { count in
+            progress.current = count
+            return progress.completion
+        }
+        XCTAssertEqual(completions, [.set(1), .set(2), .dailyGoal, .extraSet(1), .extraSet(2)])
+        XCTAssertTrue(progress.goalReached)
+        XCTAssertEqual(progress.completedSets, 5)
+        XCTAssertEqual(progress.repsInSet, 1)
+        XCTAssertEqual(progress.total, 51)
+    }
+
+    func testRestartAfterGoalDoesNotReplayCompletion() {
+        var progress = DailyProgress(goal: .standard, saved: 40, current: 20)
+        XCTAssertEqual(progress.repsInSet, 20)
+        XCTAssertEqual(progress.completion, .dailyGoal)
+        progress = DailyProgress(goal: .standard, saved: progress.total)
+        XCTAssertTrue(progress.goalReached)
+        XCTAssertEqual(progress.repsInSet, 0)
+        XCTAssertNil(progress.completion)
+        progress.current = 20
+        XCTAssertEqual(progress.completedSets, 4)
+        XCTAssertEqual(progress.completion, .extraSet(1))
+    }
+
+    func testSingleRepSetsAndCorrectedCount() {
+        var progress = DailyProgress(goal: DailyGoal(sets: 1, repsPerSet: 1), saved: 0)
+        XCTAssertFalse(progress.goalReached)
+        XCTAssertNil(progress.completion)
+        progress.current = 1
+        XCTAssertEqual(progress.completion, .dailyGoal)
+        progress.current = 2
+        XCTAssertEqual(progress.completion, .extraSet(1))
+        progress.current = 0
+        XCTAssertFalse(progress.goalReached)
+        XCTAssertEqual(progress.completedSets, 0)
+    }
 }

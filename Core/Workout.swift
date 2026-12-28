@@ -25,6 +25,36 @@ extension TimeInterval {
     }
 }
 
+/// Sets can span saved workouts. The goal is a milestone, not a limit.
+struct DailyProgress: Equatable {
+    enum Completion: Hashable {
+        case set(Int)
+        case dailyGoal
+        case extraSet(Int)
+    }
+
+    let goal: DailyGoal
+    let saved: Int
+    var current: Int = 0
+
+    var total: Int { saved + current }
+    var completedSets: Int { total / goal.repsPerSet }
+    var goalReached: Bool { total >= goal.total }
+
+    var repsInSet: Int {
+        let remainder = total % goal.repsPerSet
+        return remainder == 0 && current > 0 ? goal.repsPerSet : remainder
+    }
+
+    /// Only the rep that finishes the set earns feedback, never a saved boundary on restart.
+    var completion: Completion? {
+        guard current > 0, total.isMultiple(of: goal.repsPerSet) else { return nil }
+        if total == goal.total { return .dailyGoal }
+        if goalReached { return .extraSet(completedSets - goal.sets) }
+        return .set(completedSets)
+    }
+}
+
 struct TrainingHistory {
     let calendar: Calendar
     private let byDay: [Date: [Workout]]

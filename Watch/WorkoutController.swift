@@ -6,6 +6,7 @@ import WatchKit
 @MainActor
 final class WorkoutController: NSObject, ObservableObject {
     enum Stage { case home, preparing, calibration, calibrated, training, paused, review }
+    let store: WorkoutStore
     @Published private(set) var stage: Stage = .home
     @Published private(set) var progress = 0
     @Published private(set) var count = 0
@@ -14,6 +15,7 @@ final class WorkoutController: NSObject, ObservableObject {
     @Published private(set) var motionStatus = ""
     @Published private(set) var lastIssue: String?
     @Published private(set) var hint = ""
+    @Published var celebration: DailyProgress.Completion?
     @Published var errorMessage: String?
 
     private let health = HKHealthStore()
@@ -39,6 +41,7 @@ final class WorkoutController: NSObject, ObservableObject {
     private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
     var hasProfile: Bool { profile != nil }
     var confidence: Double? { detected == 0 ? nil : score / Double(detected) }
+    var dailyProgress: DailyProgress { store.dailyProgress(on: startedAt, current: count) }
 
     #if DEBUG
     private struct Trace: Encodable {
@@ -95,7 +98,8 @@ final class WorkoutController: NSObject, ObservableObject {
         return sawReady ? "已就绪，未捕捉到下蹲" : "未能站稳就绪，请先将双手贴胸"
     }
 
-    override init() {
+    init(store: WorkoutStore) {
+        self.store = store
         super.init()
         refreshProfile()
     }
@@ -260,7 +264,8 @@ final class WorkoutController: NSObject, ObservableObject {
                 detected += 1
                 count = detected
                 score += confidence
-                WKInterfaceDevice.current().play(.click)
+                celebration = dailyProgress.completion
+                WKInterfaceDevice.current().play(celebration == nil ? .click : .success)
             } else {
                 hint = "已记录，再做 \(3 - progress) 次"
                 WKInterfaceDevice.current().play(.directionUp)
@@ -317,6 +322,7 @@ final class WorkoutController: NSObject, ObservableObject {
     }
 
     private func stopSampling() {
+        celebration = nil
         generation += 1
         motion.stopDeviceMotionUpdates()
         timer?.cancel()

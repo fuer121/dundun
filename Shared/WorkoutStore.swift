@@ -41,7 +41,15 @@ final class WorkoutStore: NSObject, ObservableObject {
     @Published private(set) var status = "正在连接"
     @Published var ownership = Ownership()
     @Published private(set) var dailyGoal: DailyGoal
-    var visibleWorkouts: [Workout] { workouts.filter { ownership.owner(at: $0.startedAt) == ownership.active } }
+    func dailyProgress(on date: Date = .now, current: Int = 0) -> DailyProgress {
+        let day = Calendar.autoupdatingCurrent.dateInterval(of: .day, for: date)
+        let saved = workouts.reduce(0) { sum, workout in
+            guard let day, workout.startedAt >= day.start, workout.startedAt < day.end,
+                  ownership.owner(at: workout.startedAt) == ownership.active else { return sum }
+            return sum + workout.count
+        }
+        return DailyProgress(goal: dailyGoal, saved: saved, current: current)
+    }
     #endif
     @Published var errorMessage: String?
 

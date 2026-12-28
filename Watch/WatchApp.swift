@@ -2,8 +2,8 @@ import SwiftUI
 
 @main
 struct WatchApp: App {
-    @StateObject private var store = WorkoutStore()
-    @StateObject private var controller = WorkoutController()
+    @StateObject private var controller = WorkoutController(store: WorkoutStore())
+    private var store: WorkoutStore { controller.store }
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -45,7 +45,7 @@ private struct WatchHome: View {
                         todayScore
                         VStack(spacing: 8) {
                             Text("校准完成 · 3/3").font(.headline)
-                            primary("开始深蹲", action: session.start)
+                            startButton
                             if let reason = session.lastIssue {
                                 Text("上次未计入的提示").font(.caption2).foregroundStyle(Color.muted)
                                 Text(reason).font(.footnote)
@@ -80,7 +80,7 @@ private struct WatchHome: View {
                 }.font(.subheadline)
             }
         }
-        .alert("放弃这组训练？", isPresented: $confirmDiscard) {
+        .alert("放弃本次训练？", isPresented: $confirmDiscard) {
             Button("放弃", role: .destructive, action: session.discard)
             Button("取消", role: .cancel) {}
         }
@@ -98,7 +98,7 @@ private struct WatchHome: View {
                 todayScore
                 VStack(spacing: 8) {
                     if session.hasProfile {
-                        primary("开始深蹲", action: session.start)
+                        startButton
                         Button("重新校准") { instructions = true }
                             .font(.caption2)
                             .foregroundStyle(Color.muted)
@@ -124,21 +124,27 @@ private struct WatchHome: View {
         }
     }
 
+    private var startButton: some View {
+        primary(store.dailyProgress().goalReached ? "继续深蹲" : "开始深蹲", action: session.start)
+    }
+
     private var todayScore: some View {
-        let count = TrainingHistory(store.visibleWorkouts).sessions(on: .now).reduce(0) { $0 + $1.count }
-        let goal = store.dailyGoal.total
+        let progress = store.dailyProgress()
+        let count = progress.total
+        let goal = progress.goal.total
         return VStack(spacing: 8) {
             HStack {
-                Text("今日深蹲").font(.caption.bold())
+                Text(progress.goalReached ? "今日目标完成" : "今日深蹲").font(.caption.bold())
                 Spacer(minLength: 4)
-                Text("目标 \(goal)").font(.caption2).foregroundStyle(Color.muted)
+                Text(progress.goalReached ? "\(progress.completedSets) / \(progress.goal.sets) 组" : "目标 \(goal)")
+                    .font(.caption2).foregroundStyle(Color.muted)
             }.lineLimit(1).minimumScaleFactor(0.65)
             ResultNumber(String(format: "%03ld", count)).frame(height: 58)
             GeometryReader { proxy in
                 Color.ink.frame(width: proxy.size.width * min(1, CGFloat(count) / CGFloat(goal)))
             }.frame(height: 3).background(Color.line)
         }.accessibilityElement(children: .ignore)
-            .accessibilityLabel("今日深蹲 \(count) 次，每日目标 \(goal) 次")
+            .accessibilityLabel("今日深蹲 \(count) 次，每日目标 \(goal) 次，已完成 \(progress.completedSets) 组\(progress.goalReached ? "，今日目标完成" : "")")
     }
 
     private var calibration: some View {
@@ -160,12 +166,9 @@ private struct WatchHome: View {
 
     private var training: some View {
         let paused = session.stage == .paused
-        let previousToday = TrainingHistory(store.visibleWorkouts).sessions(on: .now).reduce(0) { $0 + $1.count }
-        let todayTotal = previousToday + session.count
-        let goal = store.dailyGoal
-        let completedTodaySets = min(goal.sets, todayTotal / goal.repsPerSet)
-        let remainder = todayTotal % goal.repsPerSet
-        let currentSet = remainder == 0 && session.count > 0 ? goal.repsPerSet : remainder
+        let progress = session.dailyProgress
+        let goal = progress.goal
+        let currentSet = progress.repsInSet
         return ScrollView {
             VStack(spacing: Spacing.inline) {
                 HStack {
@@ -182,9 +185,25 @@ private struct WatchHome: View {
                     .animation(reduceMotion ? nil : .snappy, value: session.count)
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("本组 \(currentSet) 次，共 \(goal.repsPerSet) 次")
-                Text("今日 \(todayTotal) / \(goal.total) · \(completedTodaySets) / \(goal.sets) 组")
-                    .font(.caption2).foregroundStyle(Color.muted)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .overlay {
+                        if let celebration = session.celebration, celebration == progress.completion {
+                            SetCelebration(completion: celebration)
+                                .id(celebration)
+                                .task {
+                                    do { try await Task.sleep(for: .seconds(celebration == .dailyGoal ? 2.4 : 1.6)) }
+                                    catch { return }
+                                    session.celebration = nil
+                                }
+                        }
+                    }
+                HStack(spacing: 3) {
+                    if progress.goalReached {
+                        Image(systemName: "checkmark.circle.fill").accessibilityLabel("今日目标完成")
+                    }
+                    Text("今日 \(progress.total) / \(goal.total) · \(progress.completedSets) / \(goal.sets) 组")
+                }
+                .font(.caption2).foregroundStyle(progress.goalReached ? Color.ink : .muted)
+                .lineLimit(1).minimumScaleFactor(0.65)
                 HStack(spacing: 8) {
                     Button(action: paused ? session.resume : session.pause) {
                         Image(systemName: paused ? "play.fill" : "pause.fill")
@@ -199,15 +218,20 @@ private struct WatchHome: View {
 
     private var review: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: Spacing.inline) {
                 Text("核对次数 · \(session.elapsed.clockText)").font(.footnote).foregroundStyle(Color.muted)
                 HStack(spacing: Spacing.inline) {
                     Button { session.adjust(-1) } label: { Image(systemName: "minus").frame(width: 38, height: 38).contentShape(Rectangle()) }
                         .disabled(session.count <= 0).accessibilityLabel("减少一次")
-                    Text(String(session.count)).font(.result(42)).lineLimit(1).minimumScaleFactor(0.45)
+                    Text(String(session.count)).font(.result(38)).lineLimit(1).minimumScaleFactor(0.45)
                         .frame(maxWidth: .infinity).monospacedDigit().contentTransition(.numericText())
                         .animation(reduceMotion ? nil : .snappy, value: session.count)
                     Button { session.adjust(1) } label: { Image(systemName: "plus").frame(width: 38, height: 38).contentShape(Rectangle()) }.accessibilityLabel("增加一次")
+                }
+                let progress = session.dailyProgress
+                if progress.goalReached {
+                    Text("今日目标完成 · \(progress.completedSets) / \(progress.goal.sets) 组")
+                        .font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 if let confidence = session.confidence {
                     Text(confidence >= 0.8 ? "动作较一致" : "动作有差异，请核对").font(.caption2).foregroundStyle(Color.muted)
@@ -238,4 +262,56 @@ private struct WatchHome: View {
     private func primary(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action).buttonStyle(PillStyle(fill: accent))
     }
+}
+
+private struct SetCelebration: View {
+    let completion: DailyProgress.Completion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var launched = false
+
+    private var message: (symbol: String, title: String) {
+        switch completion {
+        case .set(let number): ("checkmark.circle.fill", "第 \(number) 组完成！")
+        case .dailyGoal: ("trophy.fill", "今日目标完成！")
+        case .extraSet(let number): ("bolt.fill", "加练第 \(number) 组完成！")
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ZStack {
+                if !reduceMotion {
+                    ForEach([-1, 1], id: \.self) { side in
+                        ForEach(-1...1, id: \.self) { row in
+                            Rectangle()
+                                .frame(width: launched ? 4 : 12, height: 2)
+                                .rotationEffect(.degrees(Double(side * row) * 24))
+                                .offset(x: CGFloat(side) * (launched ? 48 : 18),
+                                        y: CGFloat(row) * (launched ? 13 : 4))
+                                .opacity(launched ? 0 : 1)
+                                .animation(.easeOut(duration: 0.65), value: launched)
+                        }
+                    }
+                }
+                Image(systemName: message.symbol)
+                    .font(.system(size: 26, weight: .bold))
+                    .scaleEffect(launched || reduceMotion ? 1 : 0.35)
+                    .animation(.spring(duration: 0.5, bounce: 0.5), value: launched)
+            }.foregroundStyle(Color.volt)
+            Text(message.title).font(.heading(18)).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.canvas)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore).accessibilityLabel(message.title)
+        .onAppear { if !reduceMotion { launched = true } }
+    }
+}
+
+#Preview("今日目标完成") {
+    SetCelebration(completion: .dailyGoal).frame(height: 60)
+}
+
+#Preview("加练") {
+    SetCelebration(completion: .extraSet(1)).frame(height: 60)
 }
