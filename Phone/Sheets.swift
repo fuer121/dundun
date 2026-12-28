@@ -15,9 +15,6 @@ struct SettingsView: View {
                 VStack(spacing: 0) {
                     let goal = store.dailyGoal
                     Button(action: editGoal) { MenuRow(title: "每日目标", value: "\(goal.sets) 组 × \(goal.repsPerSet) 次") }
-                    if let session = store.login {
-                        NavigationLink { FriendsView(session: session).id(session.id) } label: { MenuRow(title: "我的好友") }
-                    }
                     NavigationLink { WatchInstallGuide() } label: { MenuRow(title: "手表安装指南", value: store.status.rawValue) }
                     NavigationLink { GuideContent() } label: { MenuRow(title: "深蹲计数指南") }
                     NavigationLink {
