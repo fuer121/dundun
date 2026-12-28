@@ -1,6 +1,10 @@
 # 蹲蹲 · 图标与历史素材
 
-当前 iPhone 和 Apple Watch 图标源稿为 [Barbell.svg](Barbell.svg)。下文仅记录旧版美术资产，不随 App 打包。重做旧版素材不会覆盖现用图标。
+当前图标使用[戴墨镜的深蹲猴](Squat.svg)。iPhone 和 Apple Watch 分别沿用 [Phone.png](LegacyIcons/Phone.png) 和 [Watch.png](LegacyIcons/Watch.png)，均为 1024 × 1024 不透明图片。手表版为圆形裁切预留了更多空间。
+
+![手机与手表图标](IconPreview.png)
+
+「我的」档案盒使用[透明底矢量图](../Phone/Assets.xcassets/SquatMonkey.imageset/SquatMonkey.svg)，来自同一源稿，去掉了黄绿色底和外围留白。下文仅记录旧版美术资产，不随 App 打包。
 
 ## 旧版 Blender 角色资产
 

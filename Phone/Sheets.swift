@@ -54,34 +54,21 @@ private struct TrainingBox: View {
                 Spacer()
                 CodeLabel(store.login == nil ? "LOCAL" : "MEMBER")
             }.padding(.horizontal, 20).frame(height: 48).background(Color.lid).padding(.horizontal, -6)
-            ZStack(alignment: .bottomTrailing) {
-                Color.box
-                // Exploded line drawing of the two plates and the bar, printed on the box.
-                Canvas { context, size in
-                    let u = size.width / 350
-                    context.scaleBy(x: u, y: u)
-                    context.translateBy(x: 114, y: 112)
-                    context.rotate(by: .degrees(-31))
-                    for (x, w, h) in [(-98, 196, 17), (-82, 15, 88), (-62, 22, 133), (40, 22, 133), (67, 15, 88)] {
-                        let rect = CGRect(x: CGFloat(x), y: CGFloat(-h) / 2, width: CGFloat(w), height: CGFloat(h))
-                        var plate = Path(rect)
-                        for point in [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY)] {
-                            plate.move(to: point); plate.addLine(to: CGPoint(x: point.x + 7, y: point.y - 6))
-                        }
-                        plate.move(to: CGPoint(x: rect.minX + 7, y: rect.minY - 6))
-                        plate.addLine(to: CGPoint(x: rect.maxX + 7, y: rect.minY - 6))
-                        plate.addLine(to: CGPoint(x: rect.maxX + 7, y: rect.maxY - 6))
-                        context.stroke(plate, with: .color(.black), lineWidth: 0.8)
-                    }
-                }.accessibilityHidden(true)
+            HStack(spacing: Spacing.related) {
+                Image(.squatMonkey)
+                    .resizable().scaledToFit()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("DUNDUN").font(.result(32))
                     Text(member?.nickname ?? "蹲蹲").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
                     Rule(color: .black, width: 2)
                     Text(identity).font(.caption.bold())
                     Serial(value: member?.number ?? Bundle.main.bundleIdentifier ?? "DUNDUN")
-                }.padding(12).frame(width: 182).background(Color.stock).padding(14)
-            }.frame(height: 236).clipped()
+                }.padding(12).frame(maxWidth: .infinity).background(Color.stock)
+            }
+            .padding(.horizontal, 14).padding(.vertical, Spacing.page)
+            .background(Color.box)
         }.foregroundStyle(Color.canvas)
     }
 }
@@ -185,7 +172,7 @@ private struct WatchInstallGuide: View {
             }
             GuideStep(1, "打开 iPhone 上的 Watch App", "点左下角「我的手表」，滑到底部点「App」。若已看到「可用 App」，直接看下一步。")
             GuideStep(2, "在「可用 App」里找到蹲蹲", "点右侧的「安装」，让手表靠近 iPhone，等待安装完成。")
-            GuideStep(3, "在手表上打开蹲蹲", "按下数码表冠，找到黄绿色底的黑色杠铃图标。")
+            GuideStep(3, "在手表上打开蹲蹲", "按下数码表冠，点黄绿色底、戴墨镜的猴子图标。")
             if !store.status.installed {
                 VStack(alignment: .leading, spacing: 12) {
                     Button("检查安装状态") { store.refresh(); checked = true }.buttonStyle(PillStyle(fill: .volt))
