@@ -7,46 +7,53 @@
 1. 使用已开通 Apple Developer Program 的账号登录 Xcode → Settings → Apple Accounts。免费 Personal Team 可以调试，无法分发。[Apple 会员注册说明](https://developer.apple.com/cn/help/account/membership/enrolling-in-the-app/)
 2. 确认 `project.yml` 中两个目标的 `DEVELOPMENT_TEAM` 都是正式团队 ID。确认两个 App ID 均属于该团队，手机已启用 Sign in with Apple，手表已启用 HealthKit。若标识被占用，先核对归属。
 
-## 归档与上传
+## 发版流程
 
-在工程根目录执行。两端版本共用 `project.yml` 中的设置。默认工程已配置 Apple 登录。发布前先按[账户与好友说明](Accounts.md#好友)更新服务端，确认支持头像、空昵称初始化、多人竞赛与排行榜。归档前检查生产服务的 `/healthz`：本轮应为 `accountsEnabled: true`、`smsEnabled: false`。如需开放手机号登录，先核对手机号相关的隐私声明。
+在 Mac 主仓库根目录使用 Python 3.9+、已登录的 `gh`、Node 24 和已配置签名的 Xcode。发布前快进到 `origin/main`，拉取版本标签；对照 PR 确认计划修复均已合入。下文以 Apple 最新为 1.0（6）、准备构建 7 为例，按实际情况替换数字。每一步独立执行。
 
-```sh
-xcodegen generate
-swift test
-npm test --prefix Server
-xcodebuild -project DunDun.xcodeproj -scheme DunDun -configuration Release \
-  -destination 'generic/platform=iOS' -derivedDataPath .derived \
-  -archivePath .build/testflight/DunDun.xcarchive -allowProvisioningUpdates archive
-```
-
-### 仅限内部测试
-
-确认归档成功后执行下列命令，仅向 TestFlight 内部测试上传。构建号由 Xcode 管理，以 App Store Connect 显示为准。1.0（1）属于此类构建，只能分配给「蹲蹲内测」等[内部测试组](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)。
+### 1. 只读预检
 
 ```sh
-plutil -insert testFlightInternalTestingOnly -bool YES \
-  -o .build/testflight/Internal.plist scripts/TestFlight.plist
-xcodebuild -exportArchive -archivePath .build/testflight/DunDun.xcarchive \
-  -exportOptionsPlist .build/testflight/Internal.plist -exportPath .build/testflight/Upload \
-  -allowProvisioningUpdates
+git fetch origin --tags
+git merge --ff-only origin/main
+python3 scripts/release.py check
 ```
+
+不带参数也只做 `check`。检查干净工作区、最新主线提交、该 SHA 的 main push 两项必需 CI、生产服务和公网接口，列出同版本上个 `tf/` 标签以来的主线变化。建议号综合远端标签、本机发布目录及归档内的版本号；脚本没有 Apple API 权限，务必核对 App Store Connect 中该版本的最新构建号（含处理中），可用 `--apple-latest 6` 纳入计算。
+
+预检、归档和上传默认使用主工作树的私有 `.build/ecs`，也可传 `--ssh <SSH别名>` 或 `--ssh /绝对路径/包装脚本`。通过标准输入运行只读 Python 清单，检查 systemd 服务状态、工作目录、启动后文件变动及 `Server/` 顶层 JS、JSON 文件的 SHA-256（排除 `*.test.js` 与 `simulator.js`）；新增运行子目录时同步扩展清单。公网验证 HTTPS、数据库、关联链接、会话、`accountsEnabled=true`、`smsEnabled=false`。这验证的是运行文件与依赖清单，不能证明生产目录对应唯一 Git 提交或所有依赖均已安装。
+
+不一致即停止。涉及服务变更时按[账户与好友说明](Accounts.md#好友)先完成兼容验证、备份、部署和回退准备，再重新预检；脚本不部署或重启服务。仅客户端改动可复用内容一致的生产服务。
+
+### 2. 本地归档
+
+```sh
+python3 scripts/release.py archive 7 --apple-latest 6
+```
+
+在临时独立工作树按已通过 CI 的 SHA 归档，锁定手机和手表的构建号，检查双端签名、版本、权限和正式服务地址。主工作树 `.build/testflight/` 保存归档、`Distribution-1.0-7/release.json` 和日志；记录包含源码 SHA、CI、线上文件摘要和归档指纹。所有工作树共享本机发布锁。不要提交这些文件。失败时保留现场，核实后再选新号。
+
+### 3. 授权后上传，先内测
+
+```sh
+python3 scripts/release.py upload 7 --apple-latest 6
+```
+
+再次核对主线、CI、线上文件、归档指纹及 Apple 最新号，关闭 Xcode 自动改号。默认上传允许后续外测的普通包。明确要求 Internal Only 时须另走 Xcode 仅内部流程，不能使用这里的上传命令。`uploaded` 仅说明 Xcode 报告上传成功。中断或结果不明会保留 `unknown` 并禁止重传；先核对 Apple、构建号及私有日志，确认成功后由发布负责人将记录中的 `upload` 修正为 `uploaded`，否则确认失败后用新号重新归档。
+
+### 4. Apple 处理完成后打标签
+
+在 App Store Connect 核对实际版本与构建号、处理结果，确认无误后执行（`--processed` 是人工确认）。
+
+```sh
+python3 scripts/release.py tag 7 --processed 1.0
+```
+
+按本地发布记录对应的历史提交创建并推送附注标签 `tf/1.0-7`，核对远端指向；冲突不覆盖，推送失败可重试。标签只表示 Apple 已处理，不表示已分发。保存测试内容、核对「蹲蹲内测」分组及可安装状态，单独记录真机结果；外测提审、邀请、撤审及停包另按授权操作。
+
+历史：1.0（1）为仅内部包；（4）含当时未提交的昵称修复，无法可靠补标；（5）未含该修复；（6）已内测，按原归档、上传日志与发布记录补标 `tf/1.0-6`。
 
 ### 外部测试
-
-2026-12-29 已上传 1.0（4），包含好友查找和昵称未保存时的提示修复。1.0（5）已用于内测，未包含上述昵称修复。以下为后续外测构建示例：先完成上面的工程配置和测试，选用未使用的构建号，使用原始 `scripts/TestFlight.plist`。手机端和手表端共用同一构建号。
-
-```sh
-: "${build_number:?请先指定未使用的构建号}"
-archive_path=".build/testflight/DunDun-1.0-${build_number}.xcarchive"
-xcodebuild -project DunDun.xcodeproj -scheme DunDun -configuration Release \
-  -destination 'generic/platform=iOS' -derivedDataPath .derived \
-  -archivePath "$archive_path" -allowProvisioningUpdates \
-  CURRENT_PROJECT_VERSION="$build_number" archive
-xcodebuild -exportArchive -archivePath "$archive_path" \
-  -exportOptionsPlist scripts/TestFlight.plist \
-  -exportPath ".build/testflight/Upload-${build_number}" -allowProvisioningUpdates
-```
 
 1. 在 TestFlight → 测试信息中填写描述、测试员可见的反馈邮箱及审核联系人。电话须以 `+` 和国家或地区代码开头。联系方式只填在 App Store Connect 中。
 2. 勾选「需要登录」，在审核备注写明 Apple 登录、首次填写昵称和选择头像、手表校准、训练保存及手机查看记录的步骤。
