@@ -1,11 +1,12 @@
 import SwiftUI
 
 private enum SectionTab: String, CaseIterable {
-    case training = "训练", calendar = "日历", profile = "我的"
+    case training = "训练", calendar = "日历", friends = "好友", profile = "我的"
     var icon: String {
         switch self {
         case .training: "chart.bar.fill"
         case .calendar: "calendar"
+        case .friends: "person.2.fill"
         case .profile: "person.crop.square"
         }
     }
@@ -52,6 +53,10 @@ struct Dashboard: View {
             case .calendar:
                 TrainingCalendar(history: history, goal: store.dailyGoal.total, selected: $selected,
                                  expanded: $expanded, detail: $detail)
+            case .friends:
+                if let session = store.login {
+                    FriendsView(session: session).id(session.id)
+                }
             case .profile:
                 SettingsView(editGoal: { showGoal = true })
             }

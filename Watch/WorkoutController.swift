@@ -118,7 +118,7 @@ final class WorkoutController: NSObject, ObservableObject {
     func start() { prepare(calibrating: !hasProfile) }
 
     private func prepare(calibrating: Bool) {
-        guard stage == .home || stage == .calibrated else { return }
+        guard store.canTrain, stage == .home || stage == .calibrated else { return }
         stage = .preparing
         identifier = UUID()
         #if DEBUG && targetEnvironment(simulator)
@@ -136,6 +136,7 @@ final class WorkoutController: NSObject, ObservableObject {
                     try await health.requestAuthorization(toShare: [type], read: [])
                 }
                 guard ticket == identifier, stage == .preparing else { return }
+                guard store.canTrain else { discard(); return }
                 guard health.authorizationStatus(for: type) == .sharingAuthorized else {
                     fail("请在健康权限中允许蹲蹲使用体能训练，再试一次。")
                     return

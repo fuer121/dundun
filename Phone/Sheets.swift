@@ -10,20 +10,18 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     PageTitle("我的")
                     TrainingBox()
-                    if AccountAPI.endpoint != nil { AccountRow() }
+                    AccountRow()
                 }
                 VStack(spacing: 0) {
                     let goal = store.dailyGoal
                     Button(action: editGoal) { MenuRow(title: "每日目标", value: "\(goal.sets) 组 × \(goal.repsPerSet) 次") }
-                    if let session = store.login {
-                        NavigationLink { FriendsView(session: session).id(session.id) } label: { MenuRow(title: "我的好友") }
-                    }
                     NavigationLink { WatchInstallGuide() } label: { MenuRow(title: "手表安装指南", value: store.status.rawValue) }
                     NavigationLink { GuideContent() } label: { MenuRow(title: "深蹲计数指南") }
                     NavigationLink {
                         Page(title: "数据与隐私") {
-                            Text("训练记录默认保存在手表和配对的 iPhone 上，开启云备份后会上传训练摘要。手表仅在校准和训练时处理动作数据，不自动保存原始轨迹。")
+                            Text("训练记录默认保存在手表和配对的 iPhone 上。手表仅在校准和训练时处理动作数据，不自动保存原始轨迹。")
                                 .lineSpacing(4)
+                            NavigationLink { AccountDocument(title: "隐私政策") } label: { MenuRow(title: "隐私政策") }
                         }
                     } label: {
                         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -52,13 +50,12 @@ private struct TrainingBox: View {
             HStack {
                 CodeLabel("SQUAT / TRAINING")
                 Spacer()
-                CodeLabel(store.login == nil ? "LOCAL" : "MEMBER")
-            }.padding(.horizontal, 20).frame(height: 48).background(Color.lid).padding(.horizontal, -6)
+                CodeLabel("MEMBER")
+            }
+            .foregroundStyle(Color.stock)
+            .padding(.horizontal, 20).frame(height: 48).background(Color.lid).padding(.horizontal, -6)
             HStack(spacing: Spacing.related) {
-                Image(.squatMonkey)
-                    .resizable().scaledToFit()
-                    .frame(maxWidth: .infinity)
-                    .accessibilityHidden(true)
+                MemberAvatar(value: member?.avatar).frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("DUNDUN").font(.result(32))
                     Text(member?.nickname ?? "蹲蹲").font(.headline).lineLimit(1).minimumScaleFactor(0.7)

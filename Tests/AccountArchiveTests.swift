@@ -2,6 +2,40 @@ import XCTest
 @testable import SquatCore
 
 final class AccountArchiveTests: XCTestCase {
+    func testProfileGateRejectsEmptyAndLegacyGeneratedNames() throws {
+        let legacy = Data(#"{"number":"123456789","nickname":"蹲友6789","revision":0}"#.utf8)
+        var member = try JSONDecoder().decode(MemberProfile.self, from: legacy)
+        XCTAssertNil(member.avatar)
+        XCTAssertFalse(member.isComplete)
+        for name in ["", " 　\n", "·-_", "不可\n换行", "昵称😀", String(repeating: "一", count: 17)] {
+            member.nickname = name
+            XCTAssertFalse(member.hasValidNickname, name)
+        }
+        member.nickname = "  晨练 · 7  "
+        XCTAssertEqual(member.normalizedNickname, "晨练 · 7")
+        XCTAssertTrue(member.hasValidNickname)
+        let chosen = MemberProfile(number: member.number, nickname: "蹲友6789", revision: 1, avatar: "penguin")
+        XCTAssertTrue(chosen.isComplete)
+    }
+
+    func testProfileGateAndAvatarAreIsolatedAcrossSignOutAndAccountSwitch() throws {
+        var archive = AccountArchive()
+        archive.ownership.select("A")
+        XCTAssertFalse(archive.hasCompletedProfile)
+        archive.active.member = MemberProfile(number: "123456789", nickname: "企鹅", revision: 1, avatar: "penguin")
+        archive = try JSONDecoder().decode(AccountArchive.self, from: JSONEncoder().encode(archive))
+        XCTAssertTrue(archive.hasCompletedProfile)
+        archive.ownership.select("")
+        XCTAssertFalse(archive.hasCompletedProfile)
+        archive.ownership.select("B")
+        XCTAssertFalse(archive.hasCompletedProfile)
+        XCTAssertNil(archive.active.member)
+        archive.ownership.select("A")
+        XCTAssertEqual(archive.active.member?.avatar, "penguin")
+        archive.removeActive()
+        XCTAssertFalse(archive.hasCompletedProfile)
+    }
+
     func testLegacyProfileKeepsItsGoalAndWorkoutsWithoutSplitKeys() throws {
         let data = Data("""
         {"workouts":[{"id":"01234567-89AB-CDEF-0123-456789ABCDEF","startedAt":1234,"duration":30,"count":12,"detected":11}],

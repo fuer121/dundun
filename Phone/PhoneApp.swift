@@ -7,9 +7,26 @@ struct PhoneApp: App {
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
-                Dashboard(workouts: history)
-                    .toolbar(.hidden, for: .navigationBar)
+            Group {
+                if let session = store.login {
+                    if store.sessionVerified, let member = store.accounts.active.member {
+                        if member.isComplete {
+                            NavigationStack {
+                                Dashboard(workouts: history)
+                                    .toolbar(.hidden, for: .navigationBar)
+                            }
+                        } else {
+                            MemberEditor(session: session, member: member, onboarding: true)
+                                .id(session.id)
+                        }
+                    } else {
+                        SessionCheck()
+                    }
+                } else {
+                    NavigationStack {
+                        LoginView().toolbar(.hidden, for: .navigationBar)
+                    }
+                }
             }
             .environmentObject(store)
             .onOpenURL { WeChat.shared.open($0) }
@@ -18,7 +35,7 @@ struct PhoneApp: App {
             .environment(\.locale, Locale(identifier: "zh_CN"))
             .tint(.ink)
             .font(.custom("PingFangSC-Regular", size: 16, relativeTo: .body))
-            .onChange(of: phase) { _, phase in
+            .onChange(of: phase, initial: true) { _, phase in
                 if phase == .active { store.refresh(); store.syncAccount(checkSession: true) }
             }
             .alert("训练记录", isPresented: Binding(get: { store.errorMessage != nil }, set: { _ in store.errorMessage = nil })) {

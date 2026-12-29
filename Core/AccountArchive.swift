@@ -4,6 +4,23 @@ struct MemberProfile: Codable, Equatable {
     let number: String
     var nickname: String
     let revision: Int
+    // Archives written before avatar support omitted this field.
+    var avatar: String?
+
+    var normalizedNickname: String {
+        nickname.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
+    }
+
+    var hasValidNickname: Bool {
+        let value = normalizedNickname
+        return value.range(of: #"^[\p{L}\p{N} _·-]{1,16}$"#, options: .regularExpression) != nil &&
+            value.range(of: #"[\p{L}\p{N}]"#, options: .regularExpression) != nil
+    }
+
+    var isComplete: Bool {
+        // Earlier servers assigned an automatic name before the first edit.
+        hasValidNickname && !(revision == 0 && normalizedNickname == "蹲友" + number.suffix(4))
+    }
 }
 
 struct DailyGoal: Equatable {
@@ -85,6 +102,10 @@ struct AccountArchive: Codable {
     var active: TrainingProfile {
         get { profiles[ownership.active] ?? TrainingProfile() }
         set { profiles[ownership.active] = newValue }
+    }
+
+    var hasCompletedProfile: Bool {
+        !ownership.active.isEmpty && active.member?.isComplete == true
     }
 
     mutating func importGuest() {

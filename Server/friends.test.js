@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { service } from './server.js'
 
-test('friends: consent, exact search, directional requests, stale actions, deletion and limits', async t=>{
+test('friends: default exact search, updated avatars, legacy opt-out, directional requests and limits', async t=>{
   const server = service(':memory:',async ({code})=>code)
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   t.after(()=>server.close())
@@ -15,18 +15,20 @@ test('friends: consent, exact search, directional requests, stale actions, delet
   const act = (user,action,fields={},status)=>post('friends',{action,...fields},user,status)
   const login = async code=>{
     const session = await post('login',{provider:'apple',code})
-    return {...session,number:(await post('session',{},session)).profile.number}
+    const {number} = await post('profile',{nickname:code,avatar:'frog',revision:0},session)
+    return {...session,number}
   }
   const a=await login('a'), b=await login('b'), c=await login('c')
   const target={number:b.number}
   await act(null,'list',{},401)
   await act(a,'search',{number:'123'},400)
-  assert.equal((await act(a,'search',target)).match,null)
-  await act(a,'request',target,409)
-  for (const u of [a,b]) await act(u,'visibility',{enabled:true})
+  assert.equal((await act(b,'list')).discoverable,true)
+  assert.equal((await act(b,'search',target)).match,null)
   await act(b,'request',target,409)
-  const found=await act(a,'search',target)
-  assert.deepEqual(Object.keys(found.match).sort(),['avatar','nickname','number'])
+  assert.deepEqual((await act(a,'search',target)).match,{...target,nickname:'b',avatar:'frog'})
+  const updated=await post('profile',{nickname:'b',avatar:'penguin',revision:1},b)
+  assert.equal(updated.revision,2)
+  assert.deepEqual((await act(a,'search',target)).match,{...target,nickname:'b',avatar:'penguin'})
   const request=async()=>({link:(await act(a,'request',target)).people[0].link})
   const old=await request()
   await act(a,'request',target,409)
@@ -41,12 +43,15 @@ test('friends: consent, exact search, directional requests, stale actions, delet
   assert.equal((await act(b,'list')).people[0].state,'incoming')
   assert.equal((await act(a,'list')).people[0].state,'outgoing')
   await act(b,'accept',current)
-  await act(b,'visibility',{enabled:false})
+  assert.equal((await act(a,'list')).people[0].avatar,'penguin')
+  assert.equal((await act(b,'visibility',{enabled:false})).discoverable,false)
   for (const u of [a,b]) assert.equal((await act(u,'list')).people[0].state,'friend')
   await act(c,'remove',current,409)
   await act(a,'remove',current)
   assert.deepEqual((await act(b,'list')).people,[])
-  await act(b,'visibility',{enabled:true})
+  assert.equal((await act(a,'search',target)).match,null)
+  await act(a,'request',target,409)
+  assert.equal((await act(b,'visibility',{enabled:true})).discoverable,true)
   await act(b,'accept',await request())
   await post('delete',{provider:'apple',code:'a'},a)
   assert.deepEqual((await act(b,'list')).people,[])

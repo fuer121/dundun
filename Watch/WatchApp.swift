@@ -32,6 +32,13 @@ private struct WatchHome: View {
     var body: some View {
         Group {
             switch session.stage {
+            case .home where !store.canTrain, .calibrated where !store.canTrain:
+                VStack(spacing: 10) {
+                    Image(systemName: "iphone").font(.largeTitle).foregroundStyle(accent)
+                    Text("请先在 iPhone 登录").font(.headline)
+                    Text("打开蹲蹲并完善个人资料，连接手表后即可训练。")
+                        .font(.footnote).foregroundStyle(Color.muted)
+                }
             case .home: home
             case .preparing:
                 VStack(spacing: 12) {
@@ -64,6 +71,9 @@ private struct WatchHome: View {
         .background(Color.canvas.ignoresSafeArea())
         .multilineTextAlignment(.center)
         .animation(reduceMotion ? nil : .snappy, value: session.stage)
+        .onChange(of: store.canTrain) { _, allowed in
+            if !allowed { instructions = false }
+        }
         .sheet(isPresented: $instructions) {
             ScrollView {
                 VStack(spacing: 8) {

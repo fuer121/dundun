@@ -16,7 +16,7 @@ struct Authorization: Encodable {
 }
 
 private struct Empty: Codable {}
-private struct SessionInfo: Decodable { let profile: MemberProfile? }
+private struct SessionInfo: Decodable { let profile: MemberProfile }
 private struct Backup: Codable {
     var profile: MemberProfile? = nil
     let goal: Int
@@ -78,11 +78,10 @@ enum AccountAPI {
         if let login { request.setValue("Bearer " + login.token, forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONEncoder().encode(body)
         var (data, response) = try await URLSession.shared.data(for: request)
-        // Pre-upgrade servers reject these two requests before writing without a legacy key.
-        // Keep the compatibility shim out of local archives, the UI and WatchConnectivity.
-        if (response as? HTTPURLResponse)?.statusCode == 400, path == "sync" || path == "profile",
+        // Older backup services still require the legacy companion key.
+        if (response as? HTTPURLResponse)?.statusCode == 400, path == "sync",
            let encoded = request.httpBody, var fields = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] {
-            fields[path == "sync" ? "companion" : "avatar"] = "momo"
+            fields["companion"] = "momo"
             request.httpBody = try JSONSerialization.data(withJSONObject: fields)
             (data, response) = try await URLSession.shared.data(for: request)
         }
@@ -98,13 +97,19 @@ enum AccountAPI {
 
 extension WorkoutStore {
     func saveMember(_ draft: MemberProfile, for session: LoginSession) async throws {
-        guard login == session, accounts.active.member?.number == draft.number else { throw AccountError.expired }
+        guard login == session, sessionVerified, accounts.active.member?.number == draft.number else { throw AccountError.expired }
+        guard draft.hasValidNickname else { throw AccountError.rejected }
         do {
             let saved: MemberProfile = try await AccountAPI.post("profile", draft, session)
             guard login == session else { throw AccountError.expired }
+            guard saved.number == draft.number, saved.nickname == draft.normalizedNickname, saved.isComplete,
+                  saved.revision > draft.revision, saved.avatar == draft.avatar else { throw AccountError.rejected }
+            guard saved.revision >= (accounts.active.member?.revision ?? 0) else { throw AccountError.conflict }
+            let firstSave = !accounts.hasCompletedProfile
             var next = accounts
             next.active.member = saved
             guard commit(next) else { throw AccountError.storage }
+            if firstSave { syncAccount() }
         } catch AccountError.expired {
             if login == session { expire() }
             throw AccountError.expired
@@ -146,6 +151,7 @@ extension WorkoutStore {
                 next.ownership.select(session.id)
                 try SessionVault.save(session)
                 guard commit(next) else { try SessionVault.save(nil); return }
+                sessionVerified = false
                 login = session
                 syncStatus = "等待备份"
             }
@@ -160,7 +166,9 @@ extension WorkoutStore {
         if delete { next.removeActive() } else { next.ownership.select("") }
         try SessionVault.save(nil)
         guard commit(next) else { try SessionVault.save(login); throw AccountError.storage }
+        sessionVerified = false
         login = nil
+        accountMessage = nil
     }
 
     func signOut() {
@@ -172,13 +180,17 @@ extension WorkoutStore {
     }
 
     private func expire() {
-        signOut()
-        accountMessage = "登录已过期，请重新登录。"
+        sessionVerified = false
+        do {
+            try exitAccount(delete: false)
+            accountMessage = "登录已过期，请重新登录。"
+        } catch { accountMessage = "登录已过期，请重试退出登录。" }
     }
 
     func syncAccount(checkSession: Bool = false) {
         guard let session = login, loaded, !busy, accounts.active.backup || checkSession else { return }
         guard !syncing else { needsSync = true; return }
+        if !sessionVerified { accountMessage = nil }
         syncing = true
         Task {
             defer {
@@ -187,16 +199,19 @@ extension WorkoutStore {
             }
             guard login == session, !busy else { return }
             do {
-                let local = accounts.active
-                guard local.backup else {
+                if !sessionVerified || !accounts.hasCompletedProfile || !accounts.active.backup {
                     let info: SessionInfo = try await AccountAPI.post("session", Empty(), session)
-                    guard login == session, !busy, let member = info.profile,
-                          member.revision > (accounts.active.member?.revision ?? -1) else { return }
-                    var next = accounts
-                    next.active.member = member
-                    guard commit(next) else { throw AccountError.storage }
-                    return
+                    guard login == session, !busy else { return }
+                    let current = accounts.active.member
+                    if info.profile != current, !sessionVerified || info.profile.revision >= (current?.revision ?? -1) {
+                        var next = accounts
+                        next.active.member = info.profile
+                        guard commit(next) else { throw AccountError.storage }
+                    }
+                    sessionVerified = true
                 }
+                let local = accounts.active
+                guard accounts.hasCompletedProfile, local.backup else { return }
                 let batch = local.workouts.lazy.filter { !local.uploaded.contains($0.id) }.prefix(500)
                 let target = local.dailyGoal
                 let body = Backup(goal: target.total, goalSets: target.sets, repsPerSet: target.repsPerSet,
@@ -225,6 +240,7 @@ extension WorkoutStore {
             } catch {
                 guard login == session, !busy else { return }
                 if case AccountError.expired = error { expire() }
+                else if !sessionVerified { accountMessage = "请检查网络连接后重试。" }
                 else { syncStatus = "备份未完成，稍后重试" }
             }
         }
