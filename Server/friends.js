@@ -18,7 +18,8 @@ function rankingWindow(time) {
 }
 
 export function friends(db, now = Date.now) {
-  db.exec(`CREATE TABLE IF NOT EXISTS discoverable(user TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE);
+  // The old discoverable table only recorded opt-ins. Only explicit opt-outs from older apps now hide a profile.
+  db.exec(`CREATE TABLE IF NOT EXISTS search_opt_out(user TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE);
     CREATE TABLE IF NOT EXISTS friendships(
       link TEXT PRIMARY KEY, sender TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
       recipient TEXT NOT NULL REFERENCES users ON DELETE CASCADE, accepted INTEGER NOT NULL DEFAULT 0,
@@ -47,7 +48,7 @@ export function friends(db, now = Date.now) {
     LEFT JOIN friend_notes n ON n.link=f.link AND n.user=?
     LEFT JOIN race_requests r ON r.link=f.link
     WHERE sender=? OR recipient=? ORDER BY f.rowid DESC`)
-  const visible = sql('SELECT 1 FROM discoverable WHERE user=?')
+  const hidden = sql('SELECT 1 FROM search_opt_out WHERE user=?')
   const profile = sql('SELECT number FROM profiles WHERE user=?')
   const ranked = sql('SELECT 1 FROM ranking_members WHERE user=?')
   const board = sql(`WITH circle(user) AS (
@@ -84,8 +85,8 @@ export function friends(db, now = Date.now) {
       else sql('DELETE FROM ranking_members WHERE user=?').run(id)
     } else if (action === 'visibility') {
       requireThat(typeof enabled === 'boolean')
-      if (enabled) sql('INSERT OR IGNORE INTO discoverable VALUES(?)').run(id)
-      else sql('DELETE FROM discoverable WHERE user=?').run(id)
+      if (enabled) sql('DELETE FROM search_opt_out WHERE user=?').run(id)
+      else sql('INSERT OR IGNORE INTO search_opt_out VALUES(?)').run(id)
     } else if (action === 'search' || action === 'request' || action === 'requestRacer') {
       const inRace = action === 'requestRacer'
       requireThat(inRace || (typeof number === 'string' && /^[1-9]\d{8}$/.test(number)))
@@ -95,8 +96,9 @@ export function friends(db, now = Date.now) {
         DO UPDATE SET attempts=attempts+1 WHERE attempts<20`).run(id,now)
       requireThat(quota.changes === 1,429)
       const target = inRace ? {user:groups.contact(id,round,command.ticket,time)} :
-        sql(`SELECT profiles.user,number,nickname,avatar FROM profiles
-        JOIN discoverable USING(user) WHERE number=? AND user<>? AND nickname<>''`).get(number,id)
+        sql(`SELECT user,number,nickname,avatar FROM profiles
+          WHERE number=? AND user<>? AND nickname<>''
+          AND NOT EXISTS (SELECT 1 FROM search_opt_out WHERE user=profiles.user)`).get(number,id)
       if (action === 'search') {
         if (target) match = {number,nickname:target.nickname,avatar:target.avatar}
       } else {
@@ -136,7 +138,7 @@ export function friends(db, now = Date.now) {
       return person
     })
     const ranking = !!ranked.get(id)
-    return {myNumber:profile.get(id).number,discoverable:!!visible.get(id),people,match,races:groups.view(id,time,scores),ranking,
+    return {myNumber:profile.get(id).number,discoverable:!hidden.get(id),people,match,races:groups.view(id,time,scores),ranking,
       board:ranking ? board.all(id,id,id,...rankingWindow(time)) : []}
   }
   return {handle,record:(id,workout)=>scores.record(id,workout,now()),settle:id=>scores.settle(id,now())}

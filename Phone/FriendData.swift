@@ -110,7 +110,6 @@ struct FriendList: Decodable {
         let month: Int
     }
     let myNumber: String?
-    let discoverable: Bool
     let people: [FriendCard]
     let match: FriendCard?
     // Older account services can still manage friends and play duels.

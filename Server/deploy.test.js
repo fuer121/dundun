@@ -51,7 +51,8 @@ test('deployment configuration and persistent recovery', async t => {
     addProfile.run(id,`2345${version}6789`,'蹲友6789',version)
   }
   // An existing friend used the old default name and had opted into search.
-  old.exec(`INSERT INTO discoverable(user) VALUES('old-0');
+  old.exec(`CREATE TABLE discoverable(user TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE);
+    INSERT INTO discoverable(user) VALUES('old-0');
     INSERT INTO friendships(link,sender,recipient,accepted)
     SELECT 'legacy-link',id,'old-0',1 FROM users WHERE provider='wechat'`)
   old.close()
@@ -69,6 +70,10 @@ test('deployment configuration and persistent recovery', async t => {
     assert.equal(match,null)
     assert.equal(people[0].nickname,'蹲友6789')
     assert.equal(people[0].state,'friend')
+    // A completed legacy profile is searchable even without an old opt-in row.
+    const complete = await second.get('friends',{method:'POST',headers:{authorization:`Bearer ${token}`},
+      body:JSON.stringify({action:'search',number:'234516789'})})
+    assert.deepEqual((await complete.json()).match,{number:'234516789',nickname:'蹲友6789',avatar:'momo'})
   } finally { await second.stop() }
   const migrated = new DatabaseSync(db)
   const names = migrated.prepare("SELECT nickname FROM profiles WHERE user LIKE 'old-%' ORDER BY revision").all()

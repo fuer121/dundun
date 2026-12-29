@@ -21,7 +21,6 @@ test('seven-day challenge: consent, scoring window, retries, final result and re
   }
   const a=await login('a'), b=await login('b'), outsider=await login('c')
   const {profile}=await post('session',{},b)
-  await post('friends',{action:'visibility',enabled:true},b)
   const request=()=>post('friends',{action:'request',number:profile.number},a)
   let {link}=(await request()).people[0]
   const act=async(user,action,round,status)=>(await post('friends',{link,action,round},user,status)).people?.[0]?.challenge

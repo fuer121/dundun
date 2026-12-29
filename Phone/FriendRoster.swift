@@ -40,27 +40,21 @@ struct FriendRoster: View {
         } message: { _ in Text("双方的备注和双人赛将被清除，也会退出对方发起的多人赛。") }
     }
 
-    private var identity: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let mine {
-                Button {
-                    UIPasteboard.general.string = mine
-                    copied = true
-                } label: {
-                    HStack {
-                        Text(copied ? "已复制" : "我的蹲蹲号")
-                        Spacer()
-                        Text(mine).monospacedDigit()
-                        Image(systemName: "doc.on.doc")
-                    }.frame(minHeight: 44)
-                }.task(id: copied) {
-                    if copied { try? await Task.sleep(for: .seconds(2)); copied = false }
-                }
+    @ViewBuilder private var identity: some View {
+        if let mine {
+            Button {
+                UIPasteboard.general.string = mine
+                copied = true
+            } label: {
+                HStack {
+                    Text(copied ? "已复制" : "我的蹲蹲号")
+                    Spacer()
+                    Text(mine).monospacedDigit()
+                    Image(systemName: "doc.on.doc")
+                }.frame(minHeight: 44)
+            }.task(id: copied) {
+                if copied { try? await Task.sleep(for: .seconds(2)); copied = false }
             }
-            Toggle("允许通过蹲蹲号找到我", isOn: Binding(get: { data.discoverable }, set: {
-                send(.init(action: "visibility", enabled: $0))
-            })).tint(Color.volt)
-            Note("开启后，知道完整蹲蹲号的用户可以查看你的头像和昵称并申请加好友。关闭后保留已有好友和申请，已参赛的成员仍可在竞赛中向你申请。")
         }
     }
 
@@ -86,7 +80,7 @@ struct FriendRoster: View {
                 } else if let person = result.match {
                     row(person)
                 } else {
-                    Note("未找到用户，请核对号码并确认对方已开启搜索。")
+                    Note("未找到用户，请核对蹲蹲号。")
                 }
             } else {
                 Note("发送申请后，对方能看到你的头像、昵称和蹲蹲号。")

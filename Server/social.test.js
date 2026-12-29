@@ -21,7 +21,6 @@ async function setup(t, clock) {
   async function login(code) {
     const user = await post(null,'login',{provider:'apple',code})
     const {number} = await post(user,'profile',{nickname:code,revision:0})
-    await act(user,'visibility',{enabled:true})
     return {...user,number}
   }
   async function connect(from,to) {
@@ -48,8 +47,11 @@ test('private remarks and opt-in rankings respect friendship, calendar boundarie
   const first=workout(now-3600000,20)
   await sync(b,first,first,workout(now-3600001,30),workout(now-4*day,40),workout(now+1,50))
   for (const user of [b,c]) await act(user,'ranking',{enabled:true})
-  assert.deepEqual((await act(a,'list')).board,[])
-  const {myNumber,board} = await act(a,'ranking',{enabled:true})
+  const initial = await act(a,'list')
+  assert.equal(initial.ranking,false)
+  assert.deepEqual(initial.board,[])
+  const {myNumber,ranking,board} = await act(a,'ranking',{enabled:true})
+  assert.equal(ranking,true)
   assert.equal(myNumber,a.number)
   assert.equal(board.length,2)
   assert.deepEqual(board.find(row=>row.number===b.number),{number:b.number,day:20,week:20,month:50})
