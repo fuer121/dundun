@@ -3,7 +3,6 @@ import SwiftUI
 struct FriendRaces: View {
     let games: [FriendRace]
     let hasFriends: Bool
-    let backup: Bool
     let add: () -> Void
     let compose: (String?) -> Void
     let send: (FriendCommand) -> Void
@@ -13,22 +12,18 @@ struct FriendRaces: View {
         VStack(alignment: .leading, spacing: Spacing.page) {
             HStack {
                 Subhead(title: "7 天竞赛", code: "")
-                if hasFriends && backup {
+                if hasFriends {
                     Button { compose(nil) } label: { Label("发起竞赛", systemImage: "plus") }
                         .buttonStyle(FriendButton(fill: games.isEmpty ? .volt : .ink))
                 }
             }
             if games.isEmpty {
-                Note("邀请 1 位或 2 位好友一起比。开赛当天算第 1 天，7 个自然日内累计深蹲次数最多的人获胜。")
+                Note("邀请 1 至 3 位好友一起比。开赛当天算第 1 天，7 个自然日内累计深蹲次数最多的人获胜。")
                 if !hasFriends { Button("添加好友", action: add).buttonStyle(PillStyle(fill: .volt)) }
-            }
-            if !backup && hasFriends {
-                Note("开启云备份后可发起或接受竞赛。只有截止前同步的训练才会计分。")
-                AccountRow()
             }
             ForEach(games) { game in
                 Rule()
-                RaceSummary(game: game, backup: backup, compose: compose, send: send, settle: settle)
+                RaceSummary(game: game, compose: compose, send: send, settle: settle)
             }
         }
     }
@@ -37,7 +32,6 @@ struct FriendRaces: View {
 private struct RaceSummary: View {
     private enum Choice: String { case join, start, withdraw }
     let game: FriendRace
-    let backup: Bool
     let compose: (String?) -> Void
     let send: (FriendCommand) -> Void
     let settle: (String) -> Void
@@ -146,7 +140,7 @@ private struct RaceSummary: View {
             HStack {
                 Button("查看结算") { settle(game.round) }.buttonStyle(FriendButton())
                 Spacer()
-                if let link = game.link, backup {
+                if let link = game.link {
                     Button("再来一局") { compose(link) }.frame(minHeight: 44)
                 }
             }
@@ -155,9 +149,9 @@ private struct RaceSummary: View {
                 Button(withdrawLabel) { choice = .withdraw }.frame(minHeight: 44)
                 Spacer(minLength: 0)
                 if game.state == .received {
-                    Button("接受") { choice = .join }.buttonStyle(FriendButton()).disabled(!backup)
+                    Button("接受") { choice = .join }.buttonStyle(FriendButton())
                 } else if game.state == .sent && game.isGroup {
-                    Button("开始竞赛") { choice = .start }.buttonStyle(FriendButton()).disabled(!backup || joined < 2)
+                    Button("开始竞赛") { choice = .start }.buttonStyle(FriendButton()).disabled(joined < 2)
                 }
             }
         }
@@ -193,7 +187,7 @@ struct RaceComposer: View {
         VStack(alignment: .leading, spacing: 12) {
             SheetHeader(title: "发起竞赛")
             Subhead(title: picked.count > 1 ? "\(picked.count + 1) 人赛" : "双人赛", code: "7 DAYS")
-            Note(supportsGroups ? "最多选择 2 位好友。双人赛在对方接受时开始；三人赛由你手动开赛，未接受的好友不参赛。" : "选择一位好友，对方接受后立即开赛。")
+            Note(supportsGroups ? "最多选择 3 位好友。双人赛在对方接受时开始；多人赛由你手动开赛，未接受的好友不参赛。" : "选择一位好友，对方接受后立即开赛。")
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(friends) { person in
@@ -210,7 +204,7 @@ struct RaceComposer: View {
                                     Image(systemName: checked ? "checkmark.square.fill" : "square")
                                         .foregroundStyle(checked ? Color.volt : Color.muted).font(.title3)
                                 }.frame(minHeight: 56).contentShape(Rectangle())
-                            }.disabled(!checked && selected.count >= (supportsGroups ? 2 : 1))
+                            }.disabled(!checked && selected.count >= (supportsGroups ? 3 : 1))
                                 .accessibilityAddTraits(checked ? .isSelected : [])
                             Rule()
                         }

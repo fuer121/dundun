@@ -128,11 +128,10 @@ extension WorkoutStore {
         return true
     }
 
-    func enableBackup(importGuest: Bool) {
-        guard login != nil else { return }
+    func importGuestWorkouts() {
+        guard login != nil, accounts.hasCompletedProfile else { return }
         var next = accounts
-        if importGuest { next.importGuest() }
-        next.active.backup = true
+        next.importGuest()
         if commit(next) { syncAccount() }
     }
 
@@ -188,18 +187,18 @@ extension WorkoutStore {
     }
 
     func syncAccount(checkSession: Bool = false) {
-        guard let session = login, loaded, !busy, accounts.active.backup || checkSession else { return }
+        guard let session = login, loaded, !busy else { return }
         guard !syncing else { needsSync = true; return }
         if !sessionVerified { accountMessage = nil }
         syncing = true
         Task {
             defer {
                 syncing = false
-                if needsSync { needsSync = false; syncAccount(checkSession: true) }
+                if needsSync { needsSync = false; syncAccount() }
             }
             guard login == session, !busy else { return }
             do {
-                if !sessionVerified || !accounts.hasCompletedProfile || !accounts.active.backup {
+                if checkSession || !sessionVerified || !accounts.hasCompletedProfile {
                     let info: SessionInfo = try await AccountAPI.post("session", Empty(), session)
                     guard login == session, !busy else { return }
                     let current = accounts.active.member
@@ -211,13 +210,13 @@ extension WorkoutStore {
                     sessionVerified = true
                 }
                 let local = accounts.active
-                guard accounts.hasCompletedProfile, local.backup else { return }
+                guard accounts.hasCompletedProfile else { return }
                 let batch = local.workouts.lazy.filter { !local.uploaded.contains($0.id) }.prefix(500)
                 let target = local.dailyGoal
                 let body = Backup(goal: target.total, goalSets: target.sets, repsPerSet: target.repsPerSet,
                                   workouts: Array(batch), changed: local.changed)
                 let result: Backup = try await AccountAPI.post("sync", body, session)
-                guard login == session, !busy, accounts.active.backup else { return }
+                guard login == session, !busy else { return }
                 guard result.workouts.allSatisfy(\.isValid),
                       let restored = DailyGoal.restore(total: result.goal, sets: result.goalSets,
                                                        repsPerSet: result.repsPerSet) else { throw AccountError.rejected }

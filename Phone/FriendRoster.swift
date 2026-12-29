@@ -138,7 +138,7 @@ struct FriendRoster: View {
                         statistic("负", history.losses, .ink)
                         statistic("平", history.draws, .muted)
                     }
-                    Note(history.games == 0 ? "还没有已结束的共同竞赛。" : "含双人赛和三人赛，按每场你和对方的累计次数比较。")
+                    Note(history.games == 0 ? "还没有已结束的共同竞赛。" : "含双人赛和多人赛，按每场你和对方的累计次数比较。")
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.surface)
                     .padding(.bottom, 8)
             }

@@ -64,11 +64,29 @@ test('private remarks and automatic rankings respect friendship, calendar bounda
   assert.equal((await act(b,'list')).board.length,2)
 })
 
+test('four players can join, score and settle on the same clock',async t=>{
+  let now=Date.UTC(2027,0,1)
+  const {a,b,c,d,act,sync,connect}=await setup(t,()=>now)
+  const links=[await connect(a,b),await connect(a,c),await connect(a,d)]
+  const [invite]=(await act(a,'createRace',{links})).races
+  assert.equal(invite.total,4)
+  const round={round:invite.round}
+  for (const guest of [b,c,d]) await act(guest,'joinRace',round)
+  const [game]=(await act(a,'startRace',round)).races
+  assert.equal(game.members.length,4)
+  for (const [i,user] of [a,b,c,d].entries()) await sync(user,workout(now,10+i))
+  now=game.deadline*1000
+  const [result]=(await act(d,'list')).races
+  assert.equal(result.state,'finished')
+  assert.deepEqual(result.members.map(m=>[m.score,m.days[0]]),[[10,10],[11,11],[12,12],[13,13]])
+  assert.deepEqual((await act(a,'list')).people.map(p=>p.history.losses),[1,1,1])
+})
+
 test('host starts a shared clock, only accepted guests score and a removed friend loses access',async t=>{
   let now = Date.UTC(2026,11,28)
   const {a,b,c,d,act,sync,connect,post} = await setup(t,()=>now)
   const links = [await connect(a,b),await connect(a,c)]
-  await act(a,'createRace',{links:[...links,await connect(a,d)]},400)
+  await act(a,'createRace',{links:[...links,await connect(a,d),crypto.randomUUID()]},400)
   await act(b,'createRace',{links},409)
   await act(a,'createRace',{links:[links[0],links[0]]},400)
   await act(a,'remark',{link:links[0],remark:'私人备注'})

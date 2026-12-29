@@ -55,6 +55,21 @@ final class AccountArchiveTests: XCTestCase {
         }
     }
 
+    func testLegacyDisabledBackupPreservesAccountDataAndGuestIsolation() throws {
+        let data = Data(#"{"workouts":[],"goal":85,"backup":false,"changed":false,"uploaded":[]}"#.utf8)
+        var archive = AccountArchive()
+        let guest = Workout(id: UUID(), startedAt: .now, duration: 30, count: 10, detected: 10, confidence: nil)
+        XCTAssertTrue(archive.receive(guest))
+        archive.ownership.select("A")
+        archive.active = try JSONDecoder().decode(TrainingProfile.self, from: data)
+        archive.active.member = MemberProfile(number: "123456789", nickname: "企鹅", revision: 1)
+        XCTAssertTrue(archive.active.workouts.isEmpty)
+        archive.importGuest()
+        XCTAssertEqual(archive.active.dailyGoal.total, 85)
+        XCTAssertEqual(archive.active.workouts, [guest])
+        XCTAssertTrue(archive.active.uploaded.isEmpty)
+    }
+
     func testCustomSplitSurvivesImportAndDoesNotLeakAcrossAccounts() throws {
         var archive = AccountArchive()
         let custom = DailyGoal(sets: 4, repsPerSet: 15)

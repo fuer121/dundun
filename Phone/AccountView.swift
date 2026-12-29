@@ -32,7 +32,7 @@ struct LoginView: View {
     var body: some View {
         Page(title: "登录") {
             VStack(alignment: .leading, spacing: Spacing.related) {
-                Note("首次登录自动创建账户，不同登录方式对应独立账户。")
+                Note("首次登录自动创建账户，不同登录方式对应独立账户。完善资料后，训练摘要和每日目标会自动备份到云端。")
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 0) { consent; documents }
                     VStack(alignment: .leading, spacing: 0) { consent; documents }
@@ -75,7 +75,7 @@ private struct AccountView: View {
     @EnvironmentObject private var store: WorkoutStore
     @State private var copied = false
     @State private var confirmLogout = false
-    @State private var confirmBackup = false
+    @State private var confirmImport = false
     @State private var deleting = false
     @State private var waiting = false
     private var guestCount: Int { store.accounts.profiles[""]?.workouts.count ?? 0 }
@@ -116,16 +116,10 @@ private struct AccountView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         Subhead(title: "云备份", code: "BACKUP")
-                        Note("开启后，训练摘要和每日目标将与云端同步。关闭后保留已有备份。")
-                        if store.accounts.active.backup {
-                            MenuRow(title: "状态", value: store.syncing ? "正在同步…" : store.syncStatus, symbol: nil)
-                            Button("立即同步") { store.syncAccount() }.buttonStyle(PillStyle(fill: .volt)).disabled(store.syncing)
-                            Button { store.updateProfile { $0.backup = false } } label: { MenuRow(title: "关闭自动备份") }
-                        } else {
-                            Button("开启备份并恢复") { confirmBackup = true }.buttonStyle(PillStyle(fill: .volt))
-                        }
+                        MenuRow(title: "自动备份", value: store.syncing ? "正在同步…" : store.syncStatus, symbol: nil)
+                        Button("立即同步") { store.syncAccount() }.buttonStyle(PillStyle(fill: .volt)).disabled(store.syncing)
                         if guestCount > 0 {
-                            Button { confirmBackup = true } label: { MenuRow(title: "迁移游客记录", value: "\(guestCount) 组") }
+                            Button { confirmImport = true } label: { MenuRow(title: "迁移游客记录", value: "\(guestCount) 组") }
                         }
                     }
                     VStack(spacing: 0) {
@@ -147,9 +141,9 @@ private struct AccountView: View {
         .confirmationDialog("退出后需重新登录才能使用蹲蹲。未备份的数据仅留在本机。", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("退出登录", role: .destructive) { store.signOut() }
         }
-        .confirmationDialog("同步训练摘要和偏好。迁移会将本机游客记录移入当前账户，游客将不再显示这些记录。", isPresented: $confirmBackup, titleVisibility: .visible) {
-            if guestCount > 0 { Button("迁移并开启备份") { store.enableBackup(importGuest: true) } }
-            Button("仅同步账户数据") { store.enableBackup(importGuest: false) }
+        .confirmationDialog("将游客记录移入当前账户并自动备份？", isPresented: $confirmImport, titleVisibility: .visible) {
+            Button("迁移记录") { store.importGuestWorkouts() }
+            Button("取消", role: .cancel) {}
         }
     }
 }
@@ -169,8 +163,8 @@ struct AccountDocument: View {
                     .lineSpacing(6)
             } else {
                 section("本机训练", "在 iPhone 登录并完善资料后，即可开始训练。手表在校准和训练期间处理腕部动作，通过体能训练会话在放下手腕时持续计数。训练记录默认保存在手表和配对的 iPhone 上。原始动作轨迹和校准参数不会上传到服务器。")
-                section("登录与账户", "\(identityNotice)若选择手机号登录，手机号和验证码由阿里云号码认证服务核验，蹲蹲数据库仅保存号码摘要，不保存明文号码或验证码。服务器保存平台用户标识、账户 ID 和会话令牌摘要，以验证身份。昵称、头像和蹲蹲号随账户保存，不受训练备份开关影响。自选头像仅上传所选照片裁剪压缩后的图片。")
-                section("云备份", "开启后，服务器保存训练 ID、开始时间、时长、确认次数、自动次数、动作一致性和每日目标，用于同步和恢复。关闭自动备份会保留已有备份。")
+                section("登录与账户", "\(identityNotice)若选择手机号登录，手机号和验证码由阿里云号码认证服务核验，蹲蹲数据库仅保存号码摘要，不保存明文号码或验证码。服务器保存平台用户标识、账户 ID 和会话令牌摘要，以验证身份。昵称、头像和蹲蹲号随账户保存。自选头像仅上传所选照片裁剪压缩后的图片。")
+                section("云备份", "登录并完善资料后，服务器自动备份训练 ID、开始时间、时长、确认次数、自动次数、动作一致性和每日目标，用于同步和恢复。游客记录仅在你确认迁移后备份。")
                 section("好友与申请", "蹲蹲不读取手机通讯录。服务器保存好友申请、好友关系和仅自己可见的备注。完善资料后，其他已登录并完善资料的用户可以输入你完整的 9 位蹲蹲号，查看你的头像和昵称并申请加好友。发送申请后，对方能看到你的头像、昵称和蹲蹲号。成为好友后，双方能看到彼此的这些资料。")
                 section("竞赛与排行榜", "服务器保存邀请、竞赛成绩和交手胜负。参赛者可见彼此的昵称、本轮每日次数、累计次数和排名。同场参赛者可向你发送好友申请，通过前不会因此看到你的头像和蹲蹲号。好友可查看双方的历史交手战绩。成为好友后，双方自动进入彼此的排行榜，可见今日、本周、本月已同步的累计次数。删除好友后不再互相展示。竞赛和排行榜均不分享训练明细。")
                 section("退出与删除", "退出后，该账户的本机记录和云端数据会保留。在「账户管理」选择「注销账户」并重新授权，可删除账户、云端数据和这台 iPhone 上该账户的记录。手表和其他设备的本地文件不会被远程抹除。")

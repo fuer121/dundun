@@ -8,7 +8,7 @@ struct FriendsView: View {
     @Environment(\.scenePhase) private var phase
     let session: LoginSession
     @State private var data: FriendList?
-    @State private var section = Section.races
+    @State private var section: Section?
     @State private var adding = false
     @State private var loading = false
     @State private var message: String?
@@ -133,10 +133,10 @@ struct FriendsView: View {
     }
 
     @ViewBuilder private func content(_ data: FriendList) -> some View {
-        switch section {
+        switch section ?? .ranking {
         case .races:
             FriendRaces(games: data.competitions(myAvatar: store.accounts.active.member?.avatar), hasFriends: !data.friends.isEmpty,
-                        backup: store.accounts.active.backup, add: showSearch, compose: compose, send: send,
+                        add: showSearch, compose: compose, send: send,
                         settle: { resultRound = $0 })
         case .ranking:
             FriendRanking(data: data, mine: data.myNumber ?? store.accounts.active.member?.number)
@@ -151,10 +151,6 @@ struct FriendsView: View {
     }
 
     private func compose(_ link: String?) {
-        guard store.accounts.active.backup else {
-            message = "竞赛按已同步的训练计分。请先到「账户管理」开启云备份。"
-            return
-        }
         draft = RaceDraft(link: link)
     }
 
@@ -168,6 +164,9 @@ struct FriendsView: View {
         do {
             let result: FriendList = try await AccountAPI.post("friends", command, session)
             guard store.login == session else { return }
+            if section == nil {
+                section = result.competitions().contains { $0.state == .active } ? .races : .ranking
+            }
             data = result
             if command.action == "search", let number = command.number {
                 searchResult = FriendSearchResult(number: number, match: result.match)

@@ -59,7 +59,6 @@ struct TrainingProfile: Codable {
     private(set) var goal = DailyGoal.standard.total
     private(set) var goalSets: Int?
     private(set) var repsPerSet: Int?
-    var backup = false
     var changed = false
     var uploaded: Set<UUID> = []
 
@@ -111,7 +110,7 @@ struct AccountArchive: Codable {
     mutating func importGuest() {
         guard !ownership.active.isEmpty, let guest = profiles[""] else { return }
         active.merge(guest.workouts)
-        if !active.changed && !active.backup && active.uploaded.isEmpty {
+        if active.member == nil && !active.changed && active.uploaded.isEmpty {
             active.dailyGoal = guest.dailyGoal
         }
         profiles[""] = TrainingProfile()

@@ -107,19 +107,25 @@ private struct DailyScores: View {
 
     private func color(_ index: Int) -> Color {
         if members[index].mine { return .volt }
-        return index == 1 ? .ink : .muted
+        return index == 1 ? .ink : index == 2 ? .muted : Color(rgb: 0x72B9FF)
     }
 
     var body: some View {
         let peak = max(1, members.compactMap { $0.days?.max() }.max() ?? 0)
         VStack(spacing: 12) {
-            HStack(spacing: 12) {
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: members.count == 4 ? 2 : max(1, members.count))
+            LazyVGrid(columns: columns, spacing: 6) {
                 ForEach(members.indices, id: \.self) { i in
                     let member = members[i]
                     HStack(spacing: 6) {
                         RaceAvatar(value: member.avatar, size: 22)
                             .overlay(Circle().stroke(color(i), lineWidth: 2))
                         Text(member.label).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                        if members.count == 4 {
+                            Spacer(minLength: 0)
+                            Text(String(member.days?[day] ?? 0)).font(.result(18)).fixedSize()
+                                .accessibilityLabel("当天 \(member.days?[day] ?? 0) 次")
+                        }
                         if let contact = member.contact {
                             RacerButton(name: member.name, contact: contact, round: game.round, send: send)
                                 .padding(-10)
@@ -138,16 +144,18 @@ private struct DailyScores: View {
     private func bar(count: Int, top: Int, tint: Color) -> some View {
         let value = String(count)
         return VStack(spacing: 3) {
-            if count < 100 {
-                Text(value).font(.result(members.count == 2 ? 15 : 13))
-                    .lineLimit(1).minimumScaleFactor(0.55)
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    Text(value).font(.result(12))
-                    Text(value).font(.system(size: 10, weight: .bold).width(.compressed).monospacedDigit())
-                    // Keep longer values legible without pushing adjacent days off screen.
-                    Text(value).font(.result(11)).fixedSize().rotationEffect(.degrees(-90))
-                        .frame(width: 10, height: CGFloat(value.count) * 6.5)
+            if members.count < 4 {
+                if count < 100 {
+                    Text(value).font(.result(members.count == 2 ? 15 : 13))
+                        .lineLimit(1).minimumScaleFactor(0.55)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        Text(value).font(.result(12))
+                        Text(value).font(.system(size: 10, weight: .bold).width(.compressed).monospacedDigit())
+                        // Keep longer values legible without pushing adjacent days off screen.
+                        Text(value).font(.result(11)).fixedSize().rotationEffect(.degrees(-90))
+                            .frame(width: 10, height: CGFloat(value.count) * 6.5)
+                    }
                 }
             }
             tint.frame(height: plotHeight * CGFloat(count) / CGFloat(top))

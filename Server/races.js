@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { raceDeadline } from './competition.js'
 
+const maxPlayers = 4
 const week = 7 * 86400000
 function check(ok, status = 409) {
   if (!ok) throw Object.assign(new Error(), {status})
@@ -48,7 +49,7 @@ export function races(db) {
     WHERE m.round=? ORDER BY m.link IS NOT NULL,m.rowid`)
 
   function create(id, links, time) {
-    check(Array.isArray(links) && links.length === 2 &&
+    check(Array.isArray(links) && links.length >= 2 && links.length < maxPlayers &&
       links.every(link => typeof link === 'string') && new Set(links).size === links.length,400)
     const guests = links.map(link => friend.get(id,link,id)?.user)
     check(guests.every(Boolean))
@@ -67,7 +68,7 @@ export function races(db) {
     check(race)
     if (action !== 'leaveRace') {
       check(sql('SELECT count(*) AS n FROM race_members WHERE round=? AND joined=1').get(round).n <=
-        (action === 'joinRace' ? 2 : 3))
+        (action === 'joinRace' ? maxPlayers - 1 : maxPlayers))
     }
     if (action === 'joinRace') {
       check(!race.joined)
