@@ -178,6 +178,13 @@ struct FriendsView: View {
         } catch AccountError.expired {
             store.syncAccount(checkSession: true)
             message = "登录已过期，请重新登录。"
+        } catch AccountError.profileRequired {
+            guard store.login == session else { return }
+            // Reload the server profile so the app can present the nickname editor.
+            try? await store.refreshMember(for: session)
+            if store.login == session, store.accounts.hasCompletedProfile {
+                message = "请先到「我的 → 账户管理 → 头像与昵称」保存昵称，再使用好友功能。"
+            }
         } catch AccountError.limited {
             message = "操作过于频繁或邀请数量已达上限，请稍后再试。"
         } catch AccountError.conflict {
