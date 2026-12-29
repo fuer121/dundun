@@ -32,6 +32,7 @@ export function friends(db, now = Date.now) {
       link TEXT NOT NULL REFERENCES friendships ON DELETE CASCADE,
       user TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
       remark TEXT NOT NULL, PRIMARY KEY(link,user));
+    CREATE TABLE IF NOT EXISTS ranking_members(user TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS workout_by_date ON workouts(user,json_extract(data,'$.startedAt'));
     CREATE TABLE IF NOT EXISTS friend_limits(user TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE,
       start INTEGER NOT NULL, attempts INTEGER NOT NULL);`)
@@ -49,6 +50,7 @@ export function friends(db, now = Date.now) {
     WHERE sender=? OR recipient=? ORDER BY f.rowid DESC`)
   const hidden = sql('SELECT 1 FROM search_opt_out WHERE user=?')
   const profile = sql('SELECT number FROM profiles WHERE user=?')
+  const ranked = sql('SELECT 1 FROM ranking_members WHERE user=?')
   const board = sql(`WITH circle(user) AS (
       SELECT ? UNION SELECT CASE WHEN sender=? THEN recipient ELSE sender END
       FROM friendships WHERE accepted=1 AND ? IN (sender,recipient)
@@ -57,7 +59,7 @@ export function friends(db, now = Date.now) {
       coalesce(sum(json_extract(w.data,'$.count')) FILTER (WHERE json_extract(w.data,'$.startedAt')>=?),0) AS day,
       coalesce(sum(json_extract(w.data,'$.count')) FILTER (WHERE json_extract(w.data,'$.startedAt')>=?),0) AS week,
       coalesce(sum(json_extract(w.data,'$.count')) FILTER (WHERE json_extract(w.data,'$.startedAt')>=?),0) AS month
-    FROM circle c JOIN profiles p ON p.user=c.user
+    FROM circle c JOIN ranking_members r ON r.user=c.user JOIN profiles p ON p.user=c.user
     LEFT JOIN workouts w ON w.user=c.user AND json_extract(w.data,'$.startedAt') BETWEEN ? AND ?
     GROUP BY p.number ORDER BY p.number`)
   function handle(id, command) {
@@ -77,6 +79,10 @@ export function friends(db, now = Date.now) {
       if (value) sql(`INSERT INTO friend_notes VALUES(?,?,?)
         ON CONFLICT(link,user) DO UPDATE SET remark=excluded.remark`).run(link,id,value)
       else sql('DELETE FROM friend_notes WHERE link=? AND user=?').run(link,id)
+    } else if (action === 'ranking') {
+      requireThat(typeof enabled === 'boolean')
+      if (enabled) sql('INSERT OR IGNORE INTO ranking_members VALUES(?)').run(id)
+      else sql('DELETE FROM ranking_members WHERE user=?').run(id)
     } else if (action === 'visibility') {
       requireThat(typeof enabled === 'boolean')
       if (enabled) sql('DELETE FROM search_opt_out WHERE user=?').run(id)
@@ -131,8 +137,9 @@ export function friends(db, now = Date.now) {
       }
       return person
     })
-    return {myNumber:profile.get(id).number,discoverable:!hidden.get(id),people,match,races:groups.view(id,time,scores),ranking:true,
-      board:board.all(id,id,id,...rankingWindow(time))}
+    const ranking = !!ranked.get(id)
+    return {myNumber:profile.get(id).number,discoverable:!hidden.get(id),people,match,races:groups.view(id,time,scores),ranking,
+      board:ranking ? board.all(id,id,id,...rankingWindow(time)) : []}
   }
   return {handle,record:(id,workout)=>scores.record(id,workout,now()),settle:id=>scores.settle(id,now())}
 }

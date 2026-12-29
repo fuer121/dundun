@@ -13,6 +13,7 @@ struct Authorization: Encodable {
     var nonce: String? = nil
     var phone: String? = nil
     var challenge: String? = nil
+    var rankingByDefault: Bool? = nil
 }
 
 private struct Empty: Codable {}
@@ -147,7 +148,9 @@ extension WorkoutStore {
                 let _: Empty = try await AccountAPI.post("delete", proof, login)
                 try exitAccount(delete: true)
             } else {
-                let session: LoginSession = try await AccountAPI.post("login", proof)
+                var request = proof
+                request.rankingByDefault = true
+                let session: LoginSession = try await AccountAPI.post("login", request)
                 guard UUID(uuidString: session.id) != nil, session.provider == proof.provider else { throw AccountError.rejected }
                 var next = accounts
                 next.ownership.select(session.id)

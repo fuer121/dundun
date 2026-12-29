@@ -139,7 +139,7 @@ struct FriendsView: View {
                         add: showSearch, compose: compose, send: send,
                         settle: { resultRound = $0 })
         case .ranking:
-            FriendRanking(data: data, mine: data.myNumber ?? store.accounts.active.member?.number)
+            FriendRanking(data: data, mine: data.myNumber ?? store.accounts.active.member?.number, send: send)
         case .people:
             FriendRoster(data: data, adding: adding, result: $searchResult, compose: compose, send: send)
         }
@@ -187,6 +187,8 @@ struct FriendsView: View {
             }
         } catch AccountError.limited {
             message = "操作过于频繁或邀请数量已达上限，请稍后再试。"
+        } catch AccountError.rejected where command.action == "ranking" {
+            message = "服务暂不支持更改排行榜设置，当前状态未变。"
         } catch AccountError.conflict {
             if let latest: FriendList = try? await AccountAPI.post("friends", FriendCommand(action: "list"), session),
                store.login == session { data = latest }
