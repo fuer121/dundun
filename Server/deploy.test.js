@@ -80,3 +80,45 @@ test('deployment configuration and persistent recovery', async t => {
   migrated.close()
   assert.deepEqual(names.map(row=>row.nickname),['','蹲友6789'])
 })
+
+test('legacy ranking membership survives upgrades, logins and restarts without backfilling opt-outs', async t => {
+  const dir = mkdtempSync(join(tmpdir(),'dundun-ranking-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file = join(dir,'legacy.sqlite')
+  const old = new DatabaseSync(file)
+  old.exec(`CREATE TABLE users(id TEXT PRIMARY KEY, provider TEXT, subject TEXT, prefs TEXT, UNIQUE(provider,subject));
+    CREATE TABLE ranking_members(user TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE);
+    INSERT INTO users VALUES('a','apple','a',NULL),('b','apple','b',NULL);
+    INSERT INTO ranking_members VALUES('a')`)
+  old.close()
+  async function run(check) {
+    const server = service(file,async ({code})=>code)
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+    async function post(path,body,token) {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/${path}`,{
+        method:'POST',headers:{authorization:`Bearer ${token}`},body:JSON.stringify(body)})
+      assert.equal(res.status,200,path)
+      return res.json()
+    }
+    try { await check(post) } finally { await new Promise(resolve=>server.close(resolve)) }
+  }
+  const login = (post,code,rankingByDefault) => post('login',{provider:'apple',code,rankingByDefault})
+  await run(async post=>{
+    for (const code of ['a','b','c','d']) {
+      const {token} = await login(post,code,code==='c' ? undefined : true)
+      await post('profile',{nickname:code,revision:0},token)
+      const {ranking} = await post('friends',{action:'list'},token)
+      assert.equal(ranking,code==='a' || code==='d')
+      if (code==='a' || code==='d') await post('friends',{action:'ranking',enabled:false},token)
+      if (code==='b') await post('friends',{action:'ranking',enabled:true},token)
+    }
+  })
+  await run(async post=>{
+    for (const code of ['a','b','c','d']) {
+      const {token} = await login(post,code,true)
+      const {ranking,board} = await post('friends',{action:'list'},token)
+      assert.equal(ranking,code==='b')
+      assert.equal(board.length,code==='b' ? 1 : 0)
+    }
+  })
+})

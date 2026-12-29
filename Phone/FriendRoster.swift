@@ -80,7 +80,7 @@ struct FriendRoster: View {
                 } else if let person = result.match {
                     row(person)
                 } else {
-                    Note("未找到用户，请核对蹲蹲号。")
+                    Note("未找到用户。请核对蹲蹲号，并确认对方已保存昵称。")
                 }
             } else {
                 Note("发送申请后，对方能看到你的头像、昵称和蹲蹲号。")

@@ -116,6 +116,7 @@ struct FriendList: Decodable {
     let match: FriendCard?
     // Older account services can still manage friends and play duels.
     let races: [FriendRace]?
+    let ranking: Bool?
     let board: [Totals]?
     var friends: [FriendCard] { people.filter { $0.state == "friend" } }
     func competitions(myAvatar: String? = nil) -> [FriendRace] {
@@ -140,6 +141,7 @@ struct FriendCommand: Encodable {
     var link: String?
     var round: String?
     var remark: String?
+    var enabled: Bool?
     var links: [String]?
     var ticket: String?
 }

@@ -3,6 +3,7 @@ import SwiftUI
 struct FriendRanking: View {
     let data: FriendList
     let mine: String?
+    let send: (FriendCommand) -> Void
     @State private var period = Period.week
 
     private var scores: [FriendScore] {
@@ -20,7 +21,13 @@ struct FriendRanking: View {
     }
 
     var body: some View {
-        if data.board?.isEmpty == false {
+        if data.ranking == false {
+            VStack(alignment: .leading, spacing: 12) {
+                Note("你尚未加入排行榜。加入后，你和已加入的好友可以互相查看今日、本周、本月已同步的深蹲总次数。退出后停止展示，不影响竞赛。")
+                Button("加入排行榜") { send(.init(action: "ranking", enabled: true)) }
+                    .buttonStyle(FriendButton(fill: .volt))
+            }
+        } else if data.board?.isEmpty == false {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     ForEach(Period.allCases, id: \.self) { item in
@@ -29,6 +36,13 @@ struct FriendRanking: View {
                             .foregroundStyle(item == period ? Color.canvas : Color.muted)
                             .background(item == period ? Color.ink : Color.surface, in: Capsule())
                             .accessibilityAddTraits(item == period ? .isSelected : [])
+                    }
+                    if data.ranking == true {
+                        Menu {
+                            Button("退出排行榜", role: .destructive) { send(.init(action: "ranking", enabled: false)) }
+                        } label: {
+                            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                        }.accessibilityLabel("排行榜设置")
                     }
                 }
                 let rows = scores

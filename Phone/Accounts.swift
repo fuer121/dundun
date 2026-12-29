@@ -13,6 +13,7 @@ struct Authorization: Encodable {
     var nonce: String? = nil
     var phone: String? = nil
     var challenge: String? = nil
+    var rankingByDefault: Bool? = nil
 }
 
 private struct Empty: Codable {}
@@ -26,7 +27,7 @@ private struct Backup: Codable {
     var changed: Bool? = nil
 }
 
-enum AccountError: Error { case expired, unavailable, rejected, storage, limited, invalidCode, conflict }
+enum AccountError: Error { case expired, unavailable, rejected, storage, limited, invalidCode, profileRequired, conflict }
 
 enum SessionVault {
     private static var query: [String: Any] {
@@ -89,7 +90,10 @@ enum AccountAPI {
         if status == 401 { throw AccountError.expired }
         if status == 409 { throw AccountError.conflict }
         if status == 429 { throw AccountError.limited }
-        if status == 403 { throw AccountError.invalidCode }
+        if status == 403 {
+            if path == "friends" || path == "sync" { throw AccountError.profileRequired }
+            throw AccountError.invalidCode
+        }
         guard status == 200 else { throw AccountError.rejected }
         return try JSONDecoder().decode(T.self, from: data)
     }
@@ -144,7 +148,9 @@ extension WorkoutStore {
                 let _: Empty = try await AccountAPI.post("delete", proof, login)
                 try exitAccount(delete: true)
             } else {
-                let session: LoginSession = try await AccountAPI.post("login", proof)
+                var request = proof
+                request.rankingByDefault = true
+                let session: LoginSession = try await AccountAPI.post("login", request)
                 guard UUID(uuidString: session.id) != nil, session.provider == proof.provider else { throw AccountError.rejected }
                 var next = accounts
                 next.ownership.select(session.id)
@@ -186,6 +192,18 @@ extension WorkoutStore {
         } catch { accountMessage = "登录已过期，请重试退出登录。" }
     }
 
+    func refreshMember(for session: LoginSession) async throws {
+        let info: SessionInfo = try await AccountAPI.post("session", Empty(), session)
+        guard login == session, !busy else { return }
+        let current = accounts.active.member
+        if info.profile != current, !sessionVerified || info.profile.revision >= (current?.revision ?? -1) {
+            var next = accounts
+            next.active.member = info.profile
+            guard commit(next) else { throw AccountError.storage }
+        }
+        sessionVerified = true
+    }
+
     func syncAccount(checkSession: Bool = false) {
         guard let session = login, loaded, !busy else { return }
         guard !syncing else { needsSync = true; return }
@@ -199,15 +217,8 @@ extension WorkoutStore {
             guard login == session, !busy else { return }
             do {
                 if checkSession || !sessionVerified || !accounts.hasCompletedProfile {
-                    let info: SessionInfo = try await AccountAPI.post("session", Empty(), session)
+                    try await refreshMember(for: session)
                     guard login == session, !busy else { return }
-                    let current = accounts.active.member
-                    if info.profile != current, !sessionVerified || info.profile.revision >= (current?.revision ?? -1) {
-                        var next = accounts
-                        next.active.member = info.profile
-                        guard commit(next) else { throw AccountError.storage }
-                    }
-                    sessionVerified = true
                 }
                 let local = accounts.active
                 guard accounts.hasCompletedProfile else { return }
@@ -239,6 +250,10 @@ extension WorkoutStore {
             } catch {
                 guard login == session, !busy else { return }
                 if case AccountError.expired = error { expire() }
+                else if case AccountError.profileRequired = error {
+                    syncStatus = "请先保存昵称，再重新同步。"
+                    try? await refreshMember(for: session)
+                }
                 else if !sessionVerified { accountMessage = "请检查网络连接后重试。" }
                 else { syncStatus = "备份未完成，稍后重试" }
             }

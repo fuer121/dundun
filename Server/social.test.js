@@ -19,7 +19,7 @@ async function setup(t, clock) {
   const act = (user,action,fields,status) => post(user,'friends',{action,...fields},status)
   const sync = (user,...workouts) => post(user,'sync',{goal:60,workouts})
   async function login(code) {
-    const user = await post(null,'login',{provider:'apple',code})
+    const user = await post(null,'login',{provider:'apple',code,rankingByDefault:true})
     const {number} = await post(user,'profile',{nickname:code,revision:0})
     return {...user,number}
   }
@@ -55,19 +55,31 @@ test('private remarks and automatic rankings respect friendship, calendar bounda
   assert.deepEqual(board.find(row=>row.number===b.number),{number:b.number,day:20,week:20,month:50})
   now+=day
   assert.deepEqual((await act(a,'list')).board.find(row=>row.number===b.number),{number:b.number,day:0,week:70,month:100})
-  await act(b,'ranking',{enabled:false},400)
-  assert.equal((await act(b,'list')).board.length,2)
+  for (const enabled of [undefined,null,0,'false']) await act(b,'ranking',{enabled},400)
+  for (let i=0;i<2;i++) {
+    const hidden = await act(b,'ranking',{enabled:false})
+    assert.equal(hidden.ranking,false)
+    assert.deepEqual(hidden.board,[])
+    assert.deepEqual((await act(a,'list')).board.map(row=>row.number),[a.number])
+  }
   await act(a,'remove',{link})
   assert.equal((await act(a,'list')).board.length,1)
   await connect(a,b)
   assert.equal((await act(b,'list')).people[0].remark,null)
-  assert.equal((await act(b,'list')).board.length,2)
+  assert.deepEqual((await act(b,'list')).board,[])
+  assert.equal((await act(a,'list')).board.length,1)
+  assert.equal((await act(b,'ranking',{enabled:true})).board.length,2)
+  assert.equal((await act(b,'ranking',{enabled:true})).ranking,true)
+  assert.equal((await act(a,'list')).board.find(row=>row.number===b.number).month,100)
+  await act(a,'remove',{link:(await act(b,'list')).people[0].link})
+  assert.equal((await act(b,'list')).board.length,1)
 })
 
 test('four players can join, score and settle on the same clock',async t=>{
   let now=Date.UTC(2027,0,1)
   const {a,b,c,d,act,sync,connect}=await setup(t,()=>now)
   const links=[await connect(a,b),await connect(a,c),await connect(a,d)]
+  await act(d,'ranking',{enabled:false})
   const [invite]=(await act(a,'createRace',{links})).races
   assert.equal(invite.total,4)
   const round={round:invite.round}

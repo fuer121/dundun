@@ -91,7 +91,12 @@ export function service(file, verify = identify, association, sms = null, challe
     }
     if (path === '/login') {
       const subject = await auth(body)
-      sql('INSERT INTO users(id,provider,subject) VALUES(?,?,?) ON CONFLICT(provider,subject) DO NOTHING').run(randomUUID(),body.provider,subject)
+      // Only clients that explain automatic ranking may enroll a newly created account.
+      // An absent legacy membership can mean an explicit opt-out. Never backfill on login.
+      const newId = randomUUID()
+      const created = sql('INSERT INTO users(id,provider,subject) VALUES(?,?,?) ON CONFLICT(provider,subject) DO NOTHING')
+        .run(newId,body.provider,subject).changes
+      if (created && body.rankingByDefault === true) sql('INSERT INTO ranking_members VALUES(?)').run(newId)
       const {id} = sql('SELECT id FROM users WHERE provider=? AND subject=?').get(body.provider,subject)
       profile(id)
       const token = randomBytes(32).toString('hex')

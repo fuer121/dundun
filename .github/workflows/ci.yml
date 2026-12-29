@@ -17,7 +17,8 @@ concurrency:
 jobs:
   app:
     name: Swift tests and iPhone + Watch build
-    runs-on: macos-26
+    # Retry on the other runner pool if GitHub cannot allocate a Mac.
+    runs-on: ${{ github.run_attempt == 1 && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 20
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer

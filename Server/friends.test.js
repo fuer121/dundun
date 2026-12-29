@@ -18,14 +18,22 @@ test('friends: default exact search, updated avatars, legacy opt-out, directiona
     const {number} = await post('profile',{nickname:code,avatar:'frog',revision:0},session)
     return {...session,number}
   }
-  const a=await login('a'), b=await login('b'), c=await login('c')
-  const target={number:b.number}
+  const a=await login('a'), c=await login('c')
+  const b=await post('login',{provider:'apple',code:'b'})
+  const {number}=(await post('session',{},b)).profile
+  const target={number}
   await act(null,'list',{},401)
   await act(a,'search',{number:'123'},400)
+  // Older builds can copy a number before saving a nickname.
+  await act(b,'list',{},403)
+  await act(b,'search',{number:a.number},403)
+  assert.equal((await act(a,'search',target)).match,null)
+  await act(a,'request',target,409)
+  await post('profile',{number,nickname:'b',revision:0},b)
   assert.equal((await act(b,'list')).discoverable,true)
   assert.equal((await act(b,'search',target)).match,null)
   await act(b,'request',target,409)
-  assert.deepEqual((await act(a,'search',target)).match,{...target,nickname:'b',avatar:'frog'})
+  assert.deepEqual((await act(a,'search',target)).match,{...target,nickname:'b',avatar:'momo'})
   const updated=await post('profile',{nickname:'b',avatar:'penguin',revision:1},b)
   assert.equal(updated.revision,2)
   assert.deepEqual((await act(a,'search',target)).match,{...target,nickname:'b',avatar:'penguin'})
