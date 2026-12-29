@@ -20,8 +20,8 @@ extension Color {
     static let muted = Color(rgb: 0x9E9EA0)
     static let captionInk = Color(rgb: 0x6B6B6E)
     static let volt = Color(rgb: 0xD4FF00)
-    static let box = Color(rgb: 0xF26B1D)
-    static let lid = Color(rgb: 0xE25C12)
+    static let box = Color(rgb: 0x27292B)
+    static let lid = Color(rgb: 0x3B3D40)
     static let stock = Color(rgb: 0xF4F4F2)
 }
 

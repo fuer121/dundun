@@ -4,6 +4,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { productionConfig } from './providers.js'
 import { service } from './server.js'
 
@@ -36,13 +37,30 @@ test('deployment configuration and persistent recovery', async t => {
     assert.deepEqual((await result.json()).applinks.details,[{appIDs:['ABCDEFGHIJ.app.dundun.test'],components:[{'/':'/wechat/*'}]}])
     const session = await first.get('login',{method:'POST',body:JSON.stringify({provider:'wechat',code:'one'})})
     token = (await session.json()).token
+    const member = await first.get('profile',{method:'POST',headers:{authorization:`Bearer ${token}`},body:JSON.stringify({nickname:'蹲蹲',avatar:'shark',revision:0})})
+    assert.equal(member.status,200)
     const backup = await first.get('sync',{method:'POST',headers:{authorization:`Bearer ${token}`},body:JSON.stringify({goal:75,companion:'duck',workouts:[]})})
     assert.equal(backup.status,200)
   } finally { await first.stop() }
+  const old = new DatabaseSync(db)
+  const addUser = old.prepare("INSERT INTO users(id,provider,subject) VALUES(?,'apple',?)")
+  const addProfile = old.prepare('INSERT INTO profiles(user,number,nickname,revision) VALUES(?,?,?,?)')
+  for (const version of [0,1]) {
+    const id = `old-${version}`
+    addUser.run(id,id)
+    addProfile.run(id,`2345${version}6789`,'蹲友6789',version)
+  }
+  old.close()
   const second = await start()
   try {
     assert.equal((await (await second.get('healthz')).json()).ok,true)
     const restore = await second.get('sync',{method:'POST',headers:{authorization:`Bearer ${token}`},body:JSON.stringify({goal:60,companion:'momo',workouts:[]})})
-    assert.equal((await restore.json()).goal,75)
+    const {goal,profile} = await restore.json()
+    assert.equal(goal,75)
+    assert.equal(profile.avatar,'shark')
   } finally { await second.stop() }
+  const migrated = new DatabaseSync(db)
+  const names = migrated.prepare("SELECT nickname FROM profiles WHERE user LIKE 'old-%' ORDER BY revision").all()
+  migrated.close()
+  assert.deepEqual(names.map(row=>row.nickname),['','蹲友6789'])
 })

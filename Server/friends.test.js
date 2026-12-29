@@ -15,7 +15,8 @@ test('friends: consent, exact search, directional requests, stale actions, delet
   const act = (user,action,fields={},status)=>post('friends',{action,...fields},user,status)
   const login = async code=>{
     const session = await post('login',{provider:'apple',code})
-    return {...session,number:(await post('session',{},session)).profile.number}
+    const {number} = await post('profile',{nickname:code,avatar:'frog',revision:0},session)
+    return {...session,number}
   }
   const a=await login('a'), b=await login('b'), c=await login('c')
   const target={number:b.number}
@@ -26,6 +27,7 @@ test('friends: consent, exact search, directional requests, stale actions, delet
   for (const u of [a,b]) await act(u,'visibility',{enabled:true})
   await act(b,'request',target,409)
   const found=await act(a,'search',target)
+  assert.equal(found.match.avatar,'frog')
   assert.deepEqual(Object.keys(found.match).sort(),['avatar','nickname','number'])
   const request=async()=>({link:(await act(a,'request',target)).people[0].link})
   const old=await request()

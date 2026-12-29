@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { service } from './server.js'
 
 test('identity, backup isolation, revocation and deletion', async t => {
@@ -20,15 +21,22 @@ test('identity, backup isolation, revocation and deletion', async t => {
   assert.notEqual(first.id,other.id)
   const {profile} = await post('session',{},first)
   assert.match(profile.number,/^[1-9]\d{8}$/)
+  assert.equal(profile.nickname,'')
+  assert.equal(profile.avatar,'momo')
+  await post('friends',{action:'list'},first,403)
+  await post('sync',{goal:60,workouts:[]},first,403)
   const original = (await post('session',{},other)).profile
   assert.notEqual(profile.number,original.number)
-  const edit = {nickname:' 早起的小熊 · 7 ',avatar:'panda',revision:0,number:original.number,id:other.id}
+  const edit = {nickname:' 早起的企鹅 · 7 ',avatar:'penguin',revision:0,number:original.number,id:other.id}
   await post('profile',edit,null,401)
-  for (const nickname of ['   ','---','a'.repeat(17),'蹲\n友','a\u202eb']) {
+  for (const nickname of ['','   ','---','a'.repeat(17),'蹲\n友','a\u202eb']) {
     await post('profile',{...edit,nickname},first,400)
   }
-  const saved = await post('profile',{nickname:edit.nickname,revision:0},first)
-  assert.deepEqual(saved,{number:profile.number,nickname:'早起的小熊 · 7',avatar:profile.avatar,revision:1})
+  for (const avatar of [null,'lion','https://invalid.test/image','data:image/jpeg;base64,/9j/2Q==']) {
+    await post('profile',{...edit,avatar},first,400)
+  }
+  const saved = await post('profile',edit,first)
+  assert.deepEqual(saved,{number:profile.number,nickname:'早起的企鹅 · 7',avatar:'penguin',revision:1})
   await post('profile',edit,second,409)
   assert.deepEqual((await post('session',{},other)).profile,original)
   assert.deepEqual((await post('session',{},await post('login',a))).profile,saved)
@@ -58,6 +66,23 @@ test('identity, backup isolation, revocation and deletion', async t => {
   await post('sync',{...prefs,changed:true,goal:60,companion:'momo'},second)
   const legacyEdit = await post('sync',{...target,changed:false},first)
   assert.deepEqual([legacyEdit.goalSets,legacyEdit.repsPerSet,legacyEdit.companion],[4,15,undefined])
+  const jpeg = readFileSync(new URL('./fixtures/avatar.jpg',import.meta.url))
+  const dataURI = data => 'data:image/jpeg;base64,' + data.toString('base64')
+  const photo = {nickname:'另一个用户',avatar:dataURI(jpeg),revision:0}
+  const wrongSize = Buffer.from(jpeg)
+  wrongSize.writeUInt16BE(512,wrongSize.indexOf(Buffer.from([0xff,0xc0]))+5)
+  for (const invalid of [wrongSize, jpeg.subarray(0,-2), Buffer.concat([jpeg,Buffer.alloc(48*1024)])]) {
+    await post('profile',{...photo,avatar:dataURI(invalid)},other,400)
+  }
+  await post('profile',photo,other)
+  await post('profile',{nickname:'只改昵称',revision:1},other)
+  assert.equal((await post('session',{},await post('login',b))).profile.avatar,photo.avatar)
+  let revision = 2
+  for (const avatar of ['momo','penguin','shark','bee','caterpillar','frog','rooster','goat']) {
+    const preset = await post('profile',{nickname:'只改昵称',avatar,revision},other)
+    assert.equal(preset.avatar,avatar)
+    revision = preset.revision
+  }
   assert.deepEqual((await post('sync',{...prefs,id:first.id},other)).workouts,[])
   await post('delete',b,first,403)
   await post('logout',{},first)
@@ -66,6 +91,9 @@ test('identity, backup isolation, revocation and deletion', async t => {
   await post('session',{},second,401)
   const again = await post('login',a)
   assert.notEqual(again.id,first.id)
-  assert.notEqual((await post('session',{},again)).profile.number,profile.number)
+  const fresh = (await post('session',{},again)).profile
+  assert.notEqual(fresh.number,profile.number)
+  assert.equal(fresh.nickname,'')
+  await post('profile',{nickname:'重来',revision:0},again)
   assert.deepEqual((await post('sync',prefs,again)).workouts,[])
 })

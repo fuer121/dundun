@@ -18,7 +18,7 @@ export function friends(db, now) {
       start INTEGER NOT NULL, attempts INTEGER NOT NULL);`)
   const sql = text => db.prepare(text)
   const games = challenges(db, now)
-  const list = sql(`SELECT link,number,nickname,avatar,
+  const list = sql(`SELECT link,number,coalesce(nullif(nickname,''),'蹲友'||substr(number,-4)) AS nickname,avatar,
     CASE WHEN accepted THEN 'friend' WHEN sender=? THEN 'outgoing' ELSE 'incoming' END AS state
     FROM friendships JOIN profiles ON profiles.user=CASE WHEN sender=? THEN recipient ELSE sender END
     WHERE sender=? OR recipient=? ORDER BY friendships.rowid DESC`)
@@ -39,7 +39,7 @@ export function friends(db, now) {
         DO UPDATE SET attempts=attempts+1 WHERE attempts<20`).run(id,now)
       requireThat(quota.changes === 1,429)
       const target = sql(`SELECT profiles.user,number,nickname,avatar FROM profiles
-        JOIN discoverable USING(user) WHERE number=? AND user<>?`).get(number,id)
+        JOIN discoverable USING(user) WHERE number=? AND user<>? AND nickname<>''`).get(number,id)
       if (action === 'search') {
         if (target) match = {number,nickname:target.nickname,avatar:target.avatar}
       } else {

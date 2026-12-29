@@ -30,6 +30,7 @@ final class WorkoutStore: NSObject, ObservableObject {
     #if os(iOS)
     @Published var accounts = AccountArchive()
     @Published var login: LoginSession?
+    @Published var sessionVerified = false
     @Published var busy = false
     @Published var syncing = false
     @Published var accountMessage: String?
@@ -40,6 +41,7 @@ final class WorkoutStore: NSObject, ObservableObject {
     #else
     @Published private(set) var status = "正在连接"
     @Published var ownership = Ownership()
+    @Published private(set) var canTrain = false
     @Published private(set) var dailyGoal: DailyGoal
     func dailyProgress(on date: Date = .now, current: Int = 0) -> DailyProgress {
         let day = Calendar.autoupdatingCurrent.dateInterval(of: .day, for: date)
@@ -83,10 +85,11 @@ final class WorkoutStore: NSObject, ObservableObject {
     func commit(_ next: AccountArchive) -> Bool {
         guard loaded, persist(Archive(accounts: next)) else { return false }
         let switched = accounts.ownership != next.ownership
+        let accessChanged = accounts.hasCompletedProfile != next.hasCompletedProfile
         let targetChanged = dailyGoal != next.active.dailyGoal
         accounts = next
         workouts = next.active.workouts
-        if switched || targetChanged {
+        if switched || targetChanged || accessChanged {
             settingsChangedAt = max(.now, settingsChangedAt.addingTimeInterval(0.001))
             notifyWatch()
         }
@@ -104,6 +107,7 @@ final class WorkoutStore: NSObject, ObservableObject {
         // The latest context survives disconnection. A live message avoids waiting for background delivery.
         let packet: [String: Any] = [
             "ownership": (try? JSONEncoder().encode(accounts.ownership)) ?? Data(),
+            "canTrain": accounts.hasCompletedProfile,
             "settingsChangedAt": settingsChangedAt,
             "goalSets": dailyGoal.sets, "repsPerSet": dailyGoal.repsPerSet
         ]
@@ -122,6 +126,8 @@ final class WorkoutStore: NSObject, ObservableObject {
         if let data = packet["ownership"] as? Data, let timeline = try? JSONDecoder().decode(Ownership.self, from: data) {
             ownership = timeline
             UserDefaults.standard.set(data, forKey: "ownership")
+            canTrain = !timeline.active.isEmpty && packet["canTrain"] as? Bool == true
+            UserDefaults.standard.set(canTrain, forKey: "canTrain")
         }
         if let sets = packet["goalSets"] as? Int, let reps = packet["repsPerSet"] as? Int,
            let goal = DailyGoal.validated(sets: sets, repsPerSet: reps) {
@@ -234,6 +240,7 @@ final class WorkoutStore: NSObject, ObservableObject {
             #else
             if let data = UserDefaults.standard.data(forKey: "ownership") {
                 ownership = (try? JSONDecoder().decode(Ownership.self, from: data)) ?? Ownership()
+                canTrain = !ownership.active.isEmpty && UserDefaults.standard.bool(forKey: "canTrain")
             }
             workouts = archive.workouts
             pending = archive.pending

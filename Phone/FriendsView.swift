@@ -11,6 +11,7 @@ private struct Challenge: Decodable {
 private struct FriendCard: Decodable {
     let number: String
     let nickname: String
+    let avatar: String?
     let link: String?
     let state: String?
     let challenge: Challenge?
@@ -112,7 +113,7 @@ struct FriendsView: View {
                         send(.init(action: "visibility", enabled: $0))
                     }))
                     .tint(Color.volt)
-                    Note("开启后，知道完整蹲蹲号的用户可查看你的昵称并申请加好友。关闭后保留已有好友和申请。发送申请会向对方展示你的昵称和蹲蹲号。")
+                    Note("开启后，知道完整蹲蹲号的用户可查看你的头像和昵称并申请加好友。关闭后保留已有好友和申请。发送申请会向对方展示你的头像、昵称和蹲蹲号。")
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     Subhead(title: "添加好友", code: "SEARCH")
@@ -211,6 +212,7 @@ struct FriendsView: View {
 
     private func row(_ person: FriendCard) -> some View {
         HStack(spacing: Spacing.related) {
+            MemberAvatar(value: person.avatar).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: Spacing.related) {
                 Text(person.nickname).font(.headline).lineLimit(2)
                 Text(person.number).font(.caption.monospacedDigit()).foregroundStyle(Color.muted)

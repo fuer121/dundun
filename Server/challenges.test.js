@@ -14,7 +14,11 @@ test('seven-day challenge: consent, scoring window, retries, final result and re
     assert.equal(response.status,status,`${path}: ${body.action}`)
     return response.json()
   }
-  const login=code=>post('login',{provider:'apple',code})
+  const login=async code=>{
+    const user=await post('login',{provider:'apple',code})
+    await post('profile',{nickname:code,revision:0},user)
+    return user
+  }
   const a=await login('a'), b=await login('b'), outsider=await login('c')
   const {profile}=await post('session',{},b)
   await post('friends',{action:'visibility',enabled:true},b)

@@ -9,6 +9,35 @@ const hash = token => createHash('sha256').update(token).digest('hex')
 const lifetime = 30 * 86400000
 const legacyGoal = value => Number.isInteger(value) && value >= 5 && value <= 500 && value % 5 === 0
 function check(ok, status = 400) { if (!ok) throw Object.assign(new Error(), {status}) }
+const animals = new Set(['momo','penguin','shark','bee','caterpillar','frog','rooster','goat'])
+const jpegPrefix = 'data:image/jpeg;base64,'
+function checkAvatar(value) {
+  if (animals.has(value)) return
+  check(typeof value === 'string' && value.startsWith(jpegPrefix))
+  const encoded = value.slice(jpegPrefix.length)
+  const data = Buffer.from(encoded,'base64')
+  check(data.length >= 4 && data.length <= 48*1024 && data.toString('base64') === encoded)
+  check(data.readUInt16BE(0) === 0xffd8 && data.readUInt16BE(data.length-2) === 0xffd9)
+  // Accept only the small, square JPEGs produced by the photo picker.
+  let frame = false
+  for (let i = 2; i + 4 <= data.length;) {
+    const marker = data.readUInt16BE(i), size = data.readUInt16BE(i+2)
+    check(size >= 2 && i+2+size < data.length-2)
+    if (marker === 0xffda) {
+      check(frame && size >= 8)
+      return
+    }
+    if (marker === 0xffc0 || marker === 0xffc2) {
+      check(!frame && size >= 11 && data.readUInt16BE(i+5) === 256 && data.readUInt16BE(i+7) === 256)
+      frame = true
+    } else {
+      check((marker >= 0xffe0 && marker <= 0xffef) || [0xffdb,0xffc4,0xffdd,0xfffe].includes(marker))
+    }
+    i += 2 + size
+  }
+  check(false)
+}
+
 function workout(w) {
   check(w && typeof w.id === 'string' && /^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(w.id))
   const {startedAt, duration, count, detected, confidence} = w
@@ -36,11 +65,13 @@ export function service(file, verify = identify, association, sms = null, challe
     while (!row) {
       const number = String(randomInt(100000000,1000000000))
       sql('INSERT INTO profiles(user,number,nickname) VALUES(?,?,?) ON CONFLICT(number) DO NOTHING')
-        .run(id,number,'蹲友'+number.slice(-4))
+        .run(id,number,'')
       row = read.get(id)
     }
     return row
   }
+  // Retain user-submitted names, even if they happen to match the old default.
+  db.exec(`UPDATE profiles SET nickname='' WHERE revision=0 AND nickname='蹲友'||substr(number,-4)`)
   for (const {id} of sql('SELECT id FROM users WHERE id NOT IN (SELECT user FROM profiles)').all()) profile(id)
   async function auth(body, expected) {
     if (body.provider === 'phone') {
@@ -73,13 +104,17 @@ export function service(file, verify = identify, association, sms = null, challe
     const user = sql('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user WHERE token=? AND expires>?').get(key,Date.now())
     check(user,401)
     const {id} = user
+    if (path === '/friends' || path === '/sync') {
+      check(sql("SELECT 1 FROM profiles WHERE user=? AND nickname<>''").get(id),403)
+    }
     if (path === '/friends') return social.handle(id,body)
     if (path === '/profile') {
       check(typeof body.nickname === 'string' && Number.isSafeInteger(body.revision))
       const nickname = body.nickname.trim().normalize('NFC')
       check(/^[\p{L}\p{N} _·-]{1,16}$/u.test(nickname) && /[\p{L}\p{N}]/u.test(nickname))
-      const saved = sql('UPDATE profiles SET nickname=?,revision=revision+1 WHERE user=? AND revision=?')
-        .run(nickname,id,body.revision)
+      if (body.avatar !== undefined) checkAvatar(body.avatar)
+      const saved = sql('UPDATE profiles SET nickname=?,avatar=coalesce(?,avatar),revision=revision+1 WHERE user=? AND revision=?')
+        .run(nickname,body.avatar ?? null,id,body.revision)
       check(saved.changes === 1,409)
       return profile(id)
     }
