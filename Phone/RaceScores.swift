@@ -90,63 +90,52 @@ private struct DailyScores: View {
     let select: (Int) -> Void
     private let plotHeight: CGFloat = 116
 
-    private var ceiling: Int {
-        let peak = members.compactMap { $0.days?.max() }.max() ?? 0
-        let step = peak < 10 ? 2 : peak < 100 ? 10 : 20
-        return max(1, (peak + step - 1) / step) * step
-    }
-
     private func color(_ index: Int) -> Color {
         if members[index].mine { return .volt }
         return index == 1 ? .ink : .muted
     }
 
     var body: some View {
-        let top = ceiling
-        VStack(spacing: 16) {
+        let peak = max(1, members.compactMap { $0.days?.max() }.max() ?? 0)
+        VStack(spacing: 12) {
             HStack(spacing: 12) {
                 ForEach(members.indices, id: \.self) { i in
                     let member = members[i]
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 6) {
-                            color(i).frame(width: 9, height: 9)
-                            Text(member.label).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
-                                .accessibilityHidden(true)
-                            if let contact = member.contact {
-                                RacerButton(name: member.name, contact: contact, round: game.round, send: send)
-                                    .padding(-10)
-                            }
-                        }.frame(minHeight: 24)
-                        Text(String(member.days?[day] ?? 0)).font(.result(34)).foregroundStyle(color(i))
-                            .lineLimit(1).minimumScaleFactor(0.5)
-                            .accessibilityLabel("\(member.label) \(member.days?[day] ?? 0) 次")
-                    }.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        color(i).frame(width: 9, height: 9)
+                        Text(member.label).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                        if let contact = member.contact {
+                            RacerButton(name: member.name, contact: contact, round: game.round, send: send)
+                                .padding(-10)
+                        }
+                    }.frame(minWidth: 0, maxWidth: .infinity, minHeight: 24, alignment: .leading)
                 }
             }
-            HStack(alignment: .top, spacing: 6) {
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(String(top))
-                    Spacer()
-                    Text(String(top / 2))
-                    Spacer()
-                    Text("0")
-                }.font(.system(size: 11).monospacedDigit()).foregroundStyle(Color.muted)
-                    .frame(height: plotHeight + 14).offset(y: -7).accessibilityHidden(true)
-                HStack(spacing: 0) {
-                    ForEach(0..<7, id: \.self) { index in
-                        column(index, top: top)
-                    }
-                }.background(alignment: .top) {
-                    VStack(spacing: 0) {
-                        Rule()
-                        Spacer()
-                        Rule()
-                        Spacer()
-                        Rule(color: .captionInk)
-                    }.frame(height: plotHeight)
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(0..<7, id: \.self) { index in
+                    column(index, top: peak)
                 }
             }
         }
+    }
+
+    private func bar(count: Int, top: Int, tint: Color) -> some View {
+        let value = String(count)
+        return VStack(spacing: 3) {
+            if count < 100 {
+                Text(value).font(.result(members.count == 2 ? 15 : 13))
+                    .lineLimit(1).minimumScaleFactor(0.55)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    Text(value).font(.result(12))
+                    Text(value).font(.system(size: 10, weight: .bold).width(.compressed).monospacedDigit())
+                    // Keep longer values legible without pushing adjacent days off screen.
+                    Text(value).font(.result(11)).fixedSize().rotationEffect(.degrees(-90))
+                        .frame(width: 10, height: CGFloat(value.count) * 6.5)
+                }
+            }
+            tint.frame(height: plotHeight * CGFloat(count) / CGFloat(top))
+        }.foregroundStyle(tint).frame(minWidth: 0, maxWidth: .infinity)
     }
 
     @ViewBuilder private func column(_ index: Int, top: Int) -> some View {
@@ -155,18 +144,19 @@ private struct DailyScores: View {
         let future = index > latest
         let counts = members.map { $0.days?[index] ?? 0 }
         let label = VStack(spacing: 6) {
-            HStack(alignment: .bottom, spacing: 2) {
-                if future || counts.allSatisfy({ $0 == 0 }) {
-                    Text(future ? "—" : "0").font(.caption.bold()).foregroundStyle(Color.muted).padding(.bottom, 4)
+            HStack(alignment: .bottom, spacing: 1.5) {
+                if future {
+                    Text("—").font(.caption.bold()).foregroundStyle(Color.muted).padding(.bottom, 4)
                 } else {
                     ForEach(counts.indices, id: \.self) { i in
-                        color(i).frame(height: plotHeight * CGFloat(counts[i]) / CGFloat(top))
+                        bar(count: counts[i], top: top, tint: color(i))
                     }
                 }
             }
-            .padding(.horizontal, 5)
-            .frame(maxWidth: .infinity, minHeight: plotHeight, alignment: .bottom)
+            .padding(.horizontal, 3.5)
+            .frame(maxWidth: .infinity, minHeight: plotHeight + 24, alignment: .bottom)
             .background(selected ? Color.ink.opacity(0.09) : .clear)
+            .overlay(alignment: .bottom) { Rule(color: .captionInk) }
             Text(date, format: .dateTime.month(.twoDigits).day(.twoDigits))
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.7)
