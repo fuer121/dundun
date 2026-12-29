@@ -20,7 +20,7 @@ struct FriendsView: View {
         let cutoff = nextCutoff
         Group {
             if let resultRound, store.login == session,
-               let game = data?.competitions.first(where: { $0.round == resultRound && $0.state == .finished }) {
+               let game = data?.competitions(myAvatar: store.accounts.active.member?.avatar).first(where: { $0.round == resultRound && $0.state == .finished }) {
                 RaceSettlement(game: game, send: send) { self.resultRound = nil }
             } else {
                 home
@@ -38,7 +38,7 @@ struct FriendsView: View {
         }
         .onChange(of: phase) { _, value in if value == .active { refresh() } }
         .onChange(of: store.syncing) { _, syncing in
-            if !syncing && (data?.ranking == true || data?.competitions.contains { $0.state == .active } == true) {
+            if !syncing && (data?.board != nil || data?.competitions().contains { $0.state == .active } == true) {
                 refresh()
             }
         }
@@ -58,9 +58,9 @@ struct FriendsView: View {
     private var nextCutoff: Date? {
         guard let data else { return nil }
         let now = Date.now
-        let games = data.competitions
+        let games = data.competitions()
         var deadlines = games.filter { $0.state != .finished && $0.end > now }.map(\.end)
-        if data.ranking == true || games.contains(where: { $0.state == .active }),
+        if data.board != nil || games.contains(where: { $0.state == .active }),
            let midnight = FriendRace.calendar.dateInterval(of: .day, for: now)?.end {
             deadlines.append(midnight)
         }
@@ -127,7 +127,7 @@ struct FriendsView: View {
         guard let data else { return 0 }
         switch item {
         case .people: return data.people.filter { $0.state == "incoming" }.count
-        case .races: return data.competitions.filter { $0.state == .received }.count
+        case .races: return data.competitions().filter { $0.state == .received }.count
         case .ranking: return 0
         }
     }
@@ -135,11 +135,11 @@ struct FriendsView: View {
     @ViewBuilder private func content(_ data: FriendList) -> some View {
         switch section {
         case .races:
-            FriendRaces(games: data.competitions, hasFriends: !data.friends.isEmpty,
+            FriendRaces(games: data.competitions(myAvatar: store.accounts.active.member?.avatar), hasFriends: !data.friends.isEmpty,
                         backup: store.accounts.active.backup, add: showSearch, compose: compose, send: send,
                         settle: { resultRound = $0 })
         case .ranking:
-            FriendRanking(data: data, mine: data.myNumber ?? store.accounts.active.member?.number, send: send)
+            FriendRanking(data: data, mine: data.myNumber ?? store.accounts.active.member?.number)
         case .people:
             FriendRoster(data: data, adding: adding, result: $searchResult, compose: compose, send: send)
         }

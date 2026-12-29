@@ -35,7 +35,7 @@ struct FriendCard: Decodable, Identifiable {
         return FriendRace(round: game.round, deadline: game.deadline, state: game.state,
                           total: 2, members: [
                             .init(name: "我", mine: true, host: false, joined: true, score: game.mine, days: game.myDays),
-                            .init(name: name, mine: false, host: false, joined: true, score: game.theirs, days: game.theirDays)
+                            .init(name: name, mine: false, host: false, joined: true, score: game.theirs, days: game.theirDays, friendLink: link)
                           ], link: link)
     }
 }
@@ -66,6 +66,8 @@ struct FriendRace: Decodable, Identifiable {
         let joined: Bool
         let score: Int
         let days: [Int]?
+        var friendLink: String?
+        var avatar: String?
         var contact: Contact?
         var label: String { mine ? "我" : name }
     }
@@ -73,7 +75,7 @@ struct FriendRace: Decodable, Identifiable {
     let deadline: TimeInterval
     let state: Status
     let total: Int
-    let members: [Member]
+    var members: [Member]
     var link: String?
     var id: String { round }
     var isGroup: Bool { link == nil }
@@ -114,11 +116,18 @@ struct FriendList: Decodable {
     let match: FriendCard?
     // Older account services can still manage friends and play duels.
     let races: [FriendRace]?
-    let ranking: Bool?
     let board: [Totals]?
     var friends: [FriendCard] { people.filter { $0.state == "friend" } }
-    var competitions: [FriendRace] {
-        ((races ?? []) + friends.compactMap(\.duel)).sorted {
+    func competitions(myAvatar: String? = nil) -> [FriendRace] {
+        let avatars = Dictionary(uniqueKeysWithValues: friends.map { ($0.id, $0.avatar) })
+        var games = (races ?? []) + friends.compactMap(\.duel)
+        for i in games.indices {
+            for j in games[i].members.indices {
+                let member = games[i].members[j]
+                games[i].members[j].avatar = member.mine ? myAvatar : member.friendLink.flatMap { avatars[$0] ?? nil }
+            }
+        }
+        return games.sorted {
             if $0.state.priority != $1.state.priority { return $0.state.priority < $1.state.priority }
             return $0.state == .finished ? $0.deadline > $1.deadline : $0.deadline < $1.deadline
         }
@@ -129,7 +138,6 @@ struct FriendCommand: Encodable {
     let action: String
     var number: String?
     var link: String?
-    var enabled: Bool?
     var round: String?
     var remark: String?
     var links: [String]?

@@ -33,7 +33,7 @@ async function setup(t, clock) {
   return {a,b,c,d,act,sync,connect,post}
 }
 
-test('private remarks and opt-in rankings respect friendship, calendar boundaries and revocation', async t=>{
+test('private remarks and automatic rankings respect friendship, calendar boundaries and revocation', async t=>{
   // Monday Jan 4 in China, Sunday UTC.
   let now = Date.UTC(2027,0,3,17)
   const {a,b,c,act,sync,connect} = await setup(t,()=>now)
@@ -46,24 +46,22 @@ test('private remarks and opt-in rankings respect friendship, calendar boundarie
   assert.equal((await act(a,'remark',{link,remark:''})).people[0].remark,null)
   const first=workout(now-3600000,20)
   await sync(b,first,first,workout(now-3600001,30),workout(now-4*day,40),workout(now+1,50))
-  for (const user of [b,c]) await act(user,'ranking',{enabled:true})
-  const initial = await act(a,'list')
-  assert.equal(initial.ranking,false)
-  assert.deepEqual(initial.board,[])
-  const {myNumber,ranking,board} = await act(a,'ranking',{enabled:true})
+  const pending = await act(c,'request',{number:a.number})
+  assert.deepEqual(pending.board,[{number:c.number,day:0,week:0,month:0}])
+  const {myNumber,ranking,board} = await act(a,'list')
   assert.equal(ranking,true)
   assert.equal(myNumber,a.number)
   assert.equal(board.length,2)
   assert.deepEqual(board.find(row=>row.number===b.number),{number:b.number,day:20,week:20,month:50})
   now+=day
   assert.deepEqual((await act(a,'list')).board.find(row=>row.number===b.number),{number:b.number,day:0,week:70,month:100})
-  await act(b,'ranking',{enabled:false})
-  assert.equal((await act(a,'list')).board.length,1)
-  await act(b,'ranking',{enabled:true})
+  await act(b,'ranking',{enabled:false},400)
+  assert.equal((await act(b,'list')).board.length,2)
   await act(a,'remove',{link})
   assert.equal((await act(a,'list')).board.length,1)
   await connect(a,b)
   assert.equal((await act(b,'list')).people[0].remark,null)
+  assert.equal((await act(b,'list')).board.length,2)
 })
 
 test('host starts a shared clock, only accepted guests score and a removed friend loses access',async t=>{
@@ -200,6 +198,7 @@ test('only joined racers can request each other; requests stay private until acc
   const round={round:invite.round}
   const [waiting]=(await act(b,'joinRace',round)).races
   assert.ok(waiting.members.every(m=>!m.contact))
+  assert.equal(waiting.members.find(m=>m.host).friendLink,links[0])
   await act(c,'joinRace',round)
   const peer=list=>list.races[0].members.find(m=>!m.mine && !m.host).contact
   const {ticket,state}=peer(await act(b,'list'))
@@ -211,6 +210,7 @@ test('only joined racers can request each other; requests stay private until acc
   await act(a,'startRace',round)
   const sent=await act(b,'requestRacer',args)
   assert.equal(peer(sent).state,'outgoing')
+  assert.equal(sent.races[0].members.find(m=>m.contact).friendLink,undefined)
   assert.ok(!JSON.stringify(sent).includes(c.number))
   assert.ok(!JSON.stringify(sent).includes(c.id))
   assert.ok(!JSON.stringify(sent).includes('penguin'))
@@ -228,6 +228,7 @@ test('only joined racers can request each other; requests stay private until acc
   await act(c,'accept',{link})
   const result=await act(b,'list')
   assert.equal(peer(result),undefined)
+  assert.equal(result.races[0].members.find(m=>!m.mine && !m.host).friendLink,link)
   assert.equal(result.people.find(p=>p.number===c.number).avatar,'penguin')
   assert.deepEqual(result.people.find(p=>p.number===c.number).history,{wins:1,losses:0,draws:0})
   await act(b,'remove',{link})

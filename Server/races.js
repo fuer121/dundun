@@ -106,6 +106,8 @@ export function races(db) {
         const members = rows.filter(m => host === id || m.user === host || m.user === id || (joined && m.joined))
           .map(m => {
             const member = {name:m.name,mine:m.user === id,host:m.user === host,joined:!!m.joined,score:m.score}
+            // Reuse the viewer's friend list instead of duplicating photos in each race.
+            if (m.accepted) member.friendLink = m.link
             if (started != null) member.days = scores.daily(round,m.user,m.score)
             if (joined && m.joined && !member.mine && !m.accepted) {
               member.contact = {ticket:m.ticket,state:!m.link ? 'available' : m.sender===id ? 'outgoing' : 'incoming'}

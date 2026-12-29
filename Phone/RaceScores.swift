@@ -1,5 +1,20 @@
 import SwiftUI
 
+struct RaceAvatar: View {
+    let value: String?
+    var size: CGFloat = 30
+
+    var body: some View {
+        Group {
+            if let value {
+                MemberAvatar(value: value)
+            } else {
+                Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(Color.muted)
+            }
+        }.frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
 struct RacerButton: View {
     let name: String
     let contact: FriendRace.Contact
@@ -75,7 +90,7 @@ struct RaceScores: View {
             }
             Subhead(title: "累计次数", code: "TOTAL")
             ScoreTable(scores: game.members.map {
-                FriendScore(name: $0.label, mine: $0.mine, count: $0.score, contact: $0.contact)
+                FriendScore(name: $0.label, mine: $0.mine, count: $0.score, avatar: $0.avatar, contact: $0.contact)
             }, round: game.round, send: send)
         }.environment(\.timeZone, FriendRace.zone)
     }
@@ -102,7 +117,8 @@ private struct DailyScores: View {
                 ForEach(members.indices, id: \.self) { i in
                     let member = members[i]
                     HStack(spacing: 6) {
-                        color(i).frame(width: 9, height: 9)
+                        RaceAvatar(value: member.avatar, size: 22)
+                            .overlay(Circle().stroke(color(i), lineWidth: 2))
                         Text(member.label).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
                         if let contact = member.contact {
                             RacerButton(name: member.name, contact: contact, round: game.round, send: send)

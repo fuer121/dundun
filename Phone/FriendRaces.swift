@@ -30,7 +30,6 @@ struct FriendRaces: View {
                 Rule()
                 RaceSummary(game: game, backup: backup, compose: compose, send: send, settle: settle)
             }
-            if !games.isEmpty { Note("按北京时间统计，开赛当天算第 1 天。只计开赛后开始、截止前同步的训练。下拉刷新成绩。") }
         }
     }
 }
@@ -73,7 +72,10 @@ private struct RaceSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(spacing: 8) {
+                if !game.isGroup, let opponent = game.members.first(where: { !$0.mine }) {
+                    RaceAvatar(value: opponent.avatar)
+                }
                 Text(game.title).font(.heading(20)).lineLimit(2)
                 Spacer(minLength: 0)
                 CodeLabel(game.isGroup ? "GROUP" : "1 VS 1").foregroundStyle(Color.muted)
@@ -85,6 +87,7 @@ private struct RaceSummary: View {
                 ForEach(game.members.indices, id: \.self) { i in
                     let person = game.members[i]
                     HStack {
+                        RaceAvatar(value: person.avatar)
                         Text(person.label).lineLimit(1)
                         if let contact = person.contact {
                             RacerButton(name: person.name, contact: contact, round: game.round, send: send)
@@ -200,6 +203,7 @@ struct RaceComposer: View {
                                 if checked { selected.remove(link) } else { selected.insert(link) }
                             } label: {
                                 HStack {
+                                    RaceAvatar(value: person.avatar)
                                     Text(person.name).font(.headline).lineLimit(1)
                                     Spacer()
                                     Text(person.number).font(.caption).foregroundStyle(Color.muted)
