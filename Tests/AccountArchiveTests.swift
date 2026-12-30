@@ -2,6 +2,35 @@ import XCTest
 @testable import SquatCore
 
 final class AccountArchiveTests: XCTestCase {
+    func testTwoOfflineSessionsSurviveRestartAndLostReceipts() throws {
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let sessions = [0, 120].map { offset in
+            Workout(id: UUID(), startedAt: start.addingTimeInterval(Double(offset)),
+                    duration: 30, count: 10, detected: 9, confidence: nil)
+        }
+        let watch = WorkoutArchive(workouts: sessions, pending: Set(sessions.map(\.id)))
+        let restored = try JSONDecoder().decode(WorkoutArchive.self, from: JSONEncoder().encode(watch))
+        XCTAssertEqual(restored.pending, watch.pending)
+        var phone = AccountArchive()
+        phone.ownership.select("A", at: start)
+        for _ in 0..<2 {
+            for workout in restored.workouts where restored.pending.contains(workout.id) {
+                XCTAssertTrue(phone.receive(workout))
+            }
+            phone = try JSONDecoder().decode(AccountArchive.self, from: JSONEncoder().encode(phone))
+        }
+        let saved = phone.active.workouts
+        XCTAssertEqual(Set(saved.map(\.id)), watch.pending)
+        XCTAssertEqual(saved.count, 2)
+        let progress = DailyProgress(goal: phone.active.dailyGoal, saved: saved.reduce(0) { $0 + $1.count })
+        XCTAssertEqual(progress.total, 20)
+        XCTAssertEqual(progress.completedSets, 1)
+        phone.removeActive()
+        for workout in restored.workouts { XCTAssertTrue(phone.receive(workout)) }
+        XCTAssertNil(phone.profiles["A"])
+        XCTAssertTrue(phone.active.workouts.isEmpty)
+    }
+
     func testProfileGateRejectsEmptyAndLegacyGeneratedNames() throws {
         let legacy = Data(#"{"number":"123456789","nickname":"蹲友6789","revision":0}"#.utf8)
         var member = try JSONDecoder().decode(MemberProfile.self, from: legacy)

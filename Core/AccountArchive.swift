@@ -1,5 +1,12 @@
 import Foundation
 
+/// The existing on-disk format shared by the watch and the phone.
+struct WorkoutArchive: Codable {
+    var workouts: [Workout] = []
+    var pending: Set<UUID> = []
+    var accounts: AccountArchive?
+}
+
 struct MemberProfile: Codable, Equatable {
     let number: String
     var nickname: String

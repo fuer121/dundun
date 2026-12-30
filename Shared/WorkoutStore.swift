@@ -20,11 +20,7 @@ enum WatchStatus: String {
 
 @MainActor
 final class WorkoutStore: NSObject, ObservableObject {
-    private struct Archive: Codable {
-        var workouts: [Workout] = []
-        var pending: Set<UUID> = []
-        var accounts: AccountArchive?
-    }
+    private typealias Archive = WorkoutArchive
 
     @Published private(set) var workouts: [Workout] = []
     #if os(iOS)
