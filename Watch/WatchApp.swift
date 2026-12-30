@@ -125,8 +125,15 @@ private struct WatchHome: View {
         return ScrollView {
             VStack(spacing: 8) {
                 todayScore
-                if delivery.pending > 0 || delivery.received > 0 {
-                    Text(delivery.pending > 0 ? "已存手表 · \(delivery.pending) 场待传手机" : "手机已收 · \(delivery.received) 场")
+                if delivery.pending > 0 {
+                    Text("已存手表 · \(delivery.pending) 场待传手机")
+                        .font(.caption2).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.75)
+                }
+                if delivery.review > 0 {
+                    Text("手机已收 · \(delivery.review) 场待核对")
+                        .font(.caption2).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.75)
+                } else if delivery.pending == 0 && delivery.received > 0 {
+                    Text("手机已收 · 累计 \(delivery.received) 场")
                         .font(.caption2).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.75)
                 }
                 VStack(spacing: 8) {

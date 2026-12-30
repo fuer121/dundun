@@ -46,7 +46,9 @@ struct DailySummary: View {
                     }.padding(.horizontal, Spacing.page)
                 }
                 if sessions.isEmpty {
-                    emptyState.padding(.top, 20)
+                    if store.accounts.active.awaitingReview?.isEmpty != false {
+                        emptyState.padding(.top, 20)
+                    }
                 } else if period == .day {
                     SessionRows(sessions: sessions, detail: $detail).padding(.horizontal, 20)
                 } else {

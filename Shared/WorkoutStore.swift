@@ -73,12 +73,12 @@ final class WorkoutStore: NSObject, ObservableObject {
     @discardableResult
     func commit(_ next: AccountArchive) -> Bool {
         guard loaded, persist(Archive(accounts: next)) else { return false }
-        let switched = accounts.ownership != next.ownership
+        let ownershipChanged = accounts.watchOwnership != next.watchOwnership
         let accessChanged = accounts.hasCompletedProfile != next.hasCompletedProfile
         let targetChanged = dailyGoal != next.active.dailyGoal
         accounts = next
         workouts = next.active.workouts
-        if switched || targetChanged || accessChanged {
+        if ownershipChanged || targetChanged || accessChanged {
             settingsChangedAt = max(.now, settingsChangedAt.addingTimeInterval(0.001))
             notifyWatch()
         }
@@ -95,7 +95,7 @@ final class WorkoutStore: NSObject, ObservableObject {
     private func syncSettings(to session: WCSession, immediately: Bool) {
         // The latest context survives disconnection. A live message avoids waiting for background delivery.
         let packet: [String: Any] = [
-            "ownership": (try? JSONEncoder().encode(accounts.ownership)) ?? Data(),
+            "ownership": (try? JSONEncoder().encode(accounts.watchOwnership)) ?? Data(),
             "canTrain": accounts.hasCompletedProfile,
             "settingsChangedAt": settingsChangedAt,
             "goalSets": dailyGoal.sets, "repsPerSet": dailyGoal.repsPerSet

@@ -8,16 +8,26 @@ struct WorkoutArchive: Codable {
     // Watch-only metadata; older records still use the phone's timeline.
     var identities: [UUID: Ownership.Change]?
 
-    func owner(of workout: Workout, ownership: Ownership) -> String {
-        identities?[workout.id]?.owner ?? ownership.owner(at: workout.startedAt)
+    private func belongsToActiveAccount(_ workout: Workout, _ ownership: Ownership) -> Bool {
+        if let identity = identities?[workout.id] { return identity.owner == ownership.active }
+        return ownership.owner(at: workout.startedAt) == ownership.active
     }
 
-    func deliveryCounts(for ownership: Ownership) -> (pending: Int, received: Int) {
-        var counts = (pending: 0, received: 0)
+    private func needsReview(_ workout: Workout, _ ownership: Ownership) -> Bool {
+        guard let identity = identities?[workout.id] else { return false }
+        return identity.owner != ownership.owner(at: workout.startedAt)
+            && ownership.confirmedOffline?.contains(workout.id) != true
+    }
+
+    func deliveryCounts(for ownership: Ownership) -> (pending: Int, received: Int, review: Int) {
+        var counts = (pending: 0, received: 0, review: 0)
         guard !ownership.active.isEmpty, ownership.active != "deleted" else { return counts }
-        for workout in workouts where owner(of: workout, ownership: ownership) == ownership.active {
+        for workout in workouts where belongsToActiveAccount(workout, ownership) {
             if pending.contains(workout.id) { counts.pending += 1 }
-            else { counts.received += 1 }
+            else {
+                counts.received += 1
+                if needsReview(workout, ownership) { counts.review += 1 }
+            }
         }
         return counts
     }
@@ -27,7 +37,7 @@ struct WorkoutArchive: Codable {
         let day = calendar.dateInterval(of: .day, for: date)
         let saved = workouts.reduce(0) { sum, workout in
             guard let day, workout.startedAt >= day.start, workout.startedAt < day.end,
-                  owner(of: workout, ownership: ownership) == ownership.active else { return sum }
+                  belongsToActiveAccount(workout, ownership), !needsReview(workout, ownership) else { return sum }
             return sum + workout.count
         }
         return DailyProgress(goal: goal, saved: saved)
@@ -92,6 +102,7 @@ struct TrainingProfile: Codable {
     var workouts: [Workout] = []
     // Only on the phone, never in history or a sync batch until explicitly confirmed.
     var awaitingReview: [Workout]?
+    var confirmedOffline: Set<UUID>?
     private(set) var goal = DailyGoal.standard.total
     private(set) var goalSets: Int?
     private(set) var repsPerSet: Int?
@@ -128,6 +139,8 @@ struct Ownership: Codable, Equatable {
         var owner: String
     }
     var changes: [Change] = []
+    // Only the active account's exceptions are included in the paired watch's timeline.
+    var confirmedOffline: Set<UUID>?
     var active: String { changes.last?.owner ?? "" }
     func owner(at date: Date) -> String { changes.last { $0.start <= date }?.owner ?? "" }
     mutating func select(_ id: String, at date: Date = .now) {
@@ -145,6 +158,12 @@ struct AccountArchive: Codable {
 
     var hasCompletedProfile: Bool {
         !ownership.active.isEmpty && active.member?.isComplete == true
+    }
+
+    var watchOwnership: Ownership {
+        var timeline = ownership
+        timeline.confirmedOffline = active.confirmedOffline
+        return timeline
     }
 
     mutating func importGuest() {
@@ -206,6 +225,7 @@ struct AccountArchive: Codable {
         guard hasCompletedProfile, var review = active.awaitingReview,
               let index = review.firstIndex(where: { $0.id == id }) else { return false }
         active.merge([review.remove(at: index)])
+        active.confirmedOffline = (active.confirmedOffline ?? []).union([id])
         active.awaitingReview = review.isEmpty ? nil : review
         return true
     }
