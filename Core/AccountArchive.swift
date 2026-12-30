@@ -148,6 +148,23 @@ struct Ownership: Codable, Equatable {
     }
 }
 
+/// Both values must come from the same settings update. Never apply a new
+/// account's goal to the previous account if one half of a message is invalid.
+struct WatchSettings {
+    let ownership: Ownership
+    let goal: DailyGoal
+    let canTrain: Bool
+
+    init?(ownership data: Data, sets: Int?, repsPerSet: Int?, canTrain: Bool?) {
+        guard let timeline = try? JSONDecoder().decode(Ownership.self, from: data),
+              let sets, let repsPerSet,
+              let target = DailyGoal.validated(sets: sets, repsPerSet: repsPerSet) else { return nil }
+        ownership = timeline
+        goal = target
+        self.canTrain = canTrain == true && !timeline.active.isEmpty && timeline.active != "deleted"
+    }
+}
+
 struct AccountArchive: Codable {
     var ownership = Ownership()
     var profiles: [String: TrainingProfile] = [:]

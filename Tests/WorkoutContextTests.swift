@@ -5,6 +5,22 @@ final class WorkoutContextTests: XCTestCase {
     private let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0,
                                              of: Date(timeIntervalSinceReferenceDate: 800_000_000))!
 
+    func testSettingsRequireOneCompleteAccountAndGoalWithoutBypassingProfileGate() throws {
+        let legacy = Data(#"{"changes":[{"start":1234,"owner":"A"}]}"#.utf8)
+        let settings = try XCTUnwrap(WatchSettings(ownership: legacy, sets: 4, repsPerSet: 15, canTrain: true))
+        XCTAssertEqual(settings.ownership.active, "A")
+        XCTAssertEqual(settings.goal, DailyGoal(sets: 4, repsPerSet: 15))
+        XCTAssertTrue(settings.canTrain)
+        XCTAssertNil(WatchSettings(ownership: Data(), sets: 2, repsPerSet: 10, canTrain: true))
+        XCTAssertNil(WatchSettings(ownership: legacy, sets: 2, repsPerSet: nil, canTrain: true))
+        XCTAssertNil(WatchSettings(ownership: legacy, sets: 0, repsPerSet: 10, canTrain: true))
+        for gate in [nil, false] {
+            XCTAssertEqual(WatchSettings(ownership: legacy, sets: 3, repsPerSet: 20, canTrain: gate)?.canTrain, false)
+        }
+        let signedOut = try JSONEncoder().encode(Ownership())
+        XCTAssertEqual(WatchSettings(ownership: signedOut, sets: 3, repsPerSet: 20, canTrain: true)?.canTrain, false)
+    }
+
     func testSwitchDuringTrainingDoesNotCelebrateWithOtherAccountsReps() throws {
         var phone = AccountArchive()
         phone.ownership.select("B", at: noon.addingTimeInterval(-600))
@@ -78,6 +94,8 @@ final class WorkoutContextTests: XCTestCase {
         XCTAssertEqual(watch.deliveryCounts(for: phone.watchOwnership).review, 0)
         phone.ownership.select("A", at: noon.addingTimeInterval(120))
         XCTAssertEqual(phone.active.awaitingReview, [record])
+        let conflict = session.record(count: 21, detected: 19, confidence: nil, duration: 60)
+        XCTAssertFalse(phone.receive(conflict, identity: identity))
         XCTAssertEqual(watch.deliveryCounts(for: phone.watchOwnership).review, 1)
         let next = try XCTUnwrap(WorkoutContext(startedAt: noon.addingTimeInterval(180),
                                                 ownership: phone.watchOwnership, goal: .standard, archive: watch))
@@ -86,6 +104,7 @@ final class WorkoutContextTests: XCTestCase {
         XCTAssertTrue(phone.confirmWorkout(record.id))
         XCTAssertFalse(phone.confirmWorkout(record.id))
         XCTAssertTrue(phone.receive(record, identity: identity))
+        XCTAssertFalse(phone.receive(conflict, identity: identity))
         XCTAssertNil(phone.active.awaitingReview)
         XCTAssertEqual(phone.active.workouts, [record])
         phone = try JSONDecoder().decode(AccountArchive.self, from: JSONEncoder().encode(phone))

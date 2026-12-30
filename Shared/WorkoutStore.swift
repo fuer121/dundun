@@ -112,20 +112,26 @@ final class WorkoutStore: NSObject, ObservableObject {
     private func receiveSettings(_ packet: [String: Any]) {
         // Messages and context updates can arrive out of order, including after relaunch.
         guard let date = packet["settingsChangedAt"] as? Date, date > settingsChangedAt else { return }
-        if let data = packet["ownership"] as? Data, let timeline = try? JSONDecoder().decode(Ownership.self, from: data) {
-            ownership = timeline
-            UserDefaults.standard.set(data, forKey: "ownership")
-            canTrain = !timeline.active.isEmpty && packet["canTrain"] as? Bool == true
-            UserDefaults.standard.set(canTrain, forKey: "canTrain")
+        let defaults = UserDefaults.standard
+        guard let data = packet["ownership"] as? Data,
+              let settings = WatchSettings(ownership: data, sets: packet["goalSets"] as? Int,
+                                           repsPerSet: packet["repsPerSet"] as? Int,
+                                           canTrain: packet["canTrain"] as? Bool) else {
+            // Hide the previous account until a complete update arrives. Allow
+            // another delivery of the same revision to recover.
+            canTrain = false
+            defaults.set(false, forKey: "canTrain")
+            return
         }
-        if let sets = packet["goalSets"] as? Int, let reps = packet["repsPerSet"] as? Int,
-           let goal = DailyGoal.validated(sets: sets, repsPerSet: reps) {
-            dailyGoal = goal
-            UserDefaults.standard.set(sets, forKey: "goalSets")
-            UserDefaults.standard.set(reps, forKey: "repsPerSet")
-        }
+        ownership = settings.ownership
+        dailyGoal = settings.goal
+        canTrain = settings.canTrain
         settingsChangedAt = date
-        UserDefaults.standard.set(date, forKey: "settingsChangedAt")
+        defaults.set(data, forKey: "ownership")
+        defaults.set(dailyGoal.sets, forKey: "goalSets")
+        defaults.set(dailyGoal.repsPerSet, forKey: "repsPerSet")
+        defaults.set(canTrain, forKey: "canTrain")
+        defaults.set(date, forKey: "settingsChangedAt")
     }
 
     func handleBackgroundDelivery() async {

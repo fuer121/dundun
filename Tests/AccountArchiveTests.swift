@@ -28,18 +28,21 @@ final class AccountArchiveTests: XCTestCase {
 
     func testTwoOfflineSessionsSurviveRestartAndLostReceipts() throws {
         let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        var phone = AccountArchive()
+        phone.ownership.select("A", at: start)
+        let identity = try XCTUnwrap(phone.ownership.changes.last)
         let sessions = [0, 120].map { offset in
             Workout(id: UUID(), startedAt: start.addingTimeInterval(Double(offset)),
                     duration: 30, count: 10, detected: 9, confidence: nil)
         }
-        let watch = WorkoutArchive(workouts: sessions, pending: Set(sessions.map(\.id)))
+        let watch = WorkoutArchive(workouts: sessions, pending: Set(sessions.map(\.id)),
+                                   identities: Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, identity) }))
         let restored = try JSONDecoder().decode(WorkoutArchive.self, from: JSONEncoder().encode(watch))
         XCTAssertEqual(restored.pending, watch.pending)
-        var phone = AccountArchive()
-        phone.ownership.select("A", at: start)
+        XCTAssertEqual(restored.identities, watch.identities)
         for _ in 0..<2 {
             for workout in restored.workouts where restored.pending.contains(workout.id) {
-                XCTAssertTrue(phone.receive(workout))
+                XCTAssertTrue(phone.receive(workout, identity: restored.identities?[workout.id]))
             }
             phone = try JSONDecoder().decode(AccountArchive.self, from: JSONEncoder().encode(phone))
         }
@@ -50,7 +53,10 @@ final class AccountArchiveTests: XCTestCase {
         XCTAssertEqual(progress.total, 20)
         XCTAssertEqual(progress.completedSets, 1)
         phone.removeActive()
-        for workout in restored.workouts { XCTAssertTrue(phone.receive(workout)) }
+        for workout in restored.workouts {
+            XCTAssertTrue(phone.receive(workout, identity: identity))
+            XCTAssertTrue(phone.receive(workout)) // An older watch can still replay the original payload.
+        }
         XCTAssertNil(phone.profiles["A"])
         XCTAssertTrue(phone.active.workouts.isEmpty)
     }
