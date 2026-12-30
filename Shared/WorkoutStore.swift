@@ -173,8 +173,11 @@ final class WorkoutStore: NSObject, ObservableObject {
         status = archive.pending.isEmpty ? (archive.workouts.isEmpty ? "同步已就绪" : "已同步") : "\(archive.pending.count) 条待同步"
         for workout in archive.workouts where archive.pending.contains(workout.id) {
             do {
-                let data = try JSONEncoder().encode(workout)
-                send(["workout": data], id: workout.id)
+                var packet = ["workout": try JSONEncoder().encode(workout)]
+                if let identity = archive.identities?[workout.id] {
+                    packet["identity"] = try JSONEncoder().encode(identity)
+                }
+                send(packet, id: workout.id)
             } catch {
                 errorMessage = "已在手表保存，暂时无法同步。"
             }
@@ -192,7 +195,7 @@ final class WorkoutStore: NSObject, ObservableObject {
         guard loaded else { return false }
         #if os(iOS)
         var next = accounts
-        guard next.receive(workout), commit(next) else { return false }
+        guard next.receive(workout, identity: identity), commit(next) else { return false }
         syncAccount()
         return true
         #else
@@ -279,9 +282,15 @@ final class WorkoutStore: NSObject, ObservableObject {
         guard let data = packet["workout"] as? Data,
               let workout = try? JSONDecoder().decode(Workout.self, from: data),
               workout.id == id else { return }
+        let identity: Ownership.Change?
+        if let raw = packet["identity"] {
+            guard let data = raw as? Data,
+                  let decoded = try? JSONDecoder().decode(Ownership.Change.self, from: data) else { return }
+            identity = decoded
+        } else { identity = nil } // Existing watches send only the workout.
         Task { @MainActor in
             // Resend the receipt on a duplicate in case the previous receipt was lost.
-            if save(workout) { send(["saved": true], id: id) }
+            if save(workout, identity: identity) { send(["saved": true], id: id) }
         }
         #else
         guard packet["saved"] as? Bool == true else { return }

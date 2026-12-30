@@ -139,6 +139,12 @@ extension WorkoutStore {
         if commit(next) { syncAccount() }
     }
 
+    func confirmWorkout(_ id: UUID) {
+        guard sessionVerified, login?.id == accounts.ownership.active else { return }
+        var next = accounts
+        if next.confirmWorkout(id), commit(next) { syncAccount() }
+    }
+
     func authorize(_ proof: Authorization, deleting: Bool) async {
         guard loaded, !busy, deleting == (login != nil) else { return }
         busy = true

@@ -21,6 +21,7 @@ struct DailySummary: View {
     let guide: () -> Void
     let openDay: (Date) -> Void
     @EnvironmentObject private var store: WorkoutStore
+    @State private var review: Workout?
     private let calendar = Calendar.autoupdatingCurrent
 
     var body: some View {
@@ -32,6 +33,18 @@ struct DailySummary: View {
             VStack(alignment: .leading, spacing: 12) {
                 header
                 poster(sessions, days: days.count)
+                if let pending = store.accounts.active.awaitingReview, !pending.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Subhead(title: "待核对的训练", code: "WATCH")
+                        Note("开练时手表和手机上的账户不一致。请只认领自己的训练，核对前不会计入成绩或备份。")
+                        ForEach(pending) { workout in
+                            Button { review = workout } label: {
+                                MenuRow(title: workout.startedAt.formatted(date: .abbreviated, time: .shortened),
+                                        value: "\(workout.count) 次 · 核对")
+                            }
+                        }
+                    }.padding(.horizontal, Spacing.page)
+                }
                 if sessions.isEmpty {
                     emptyState.padding(.top, 20)
                 } else if period == .day {
@@ -50,6 +63,14 @@ struct DailySummary: View {
                 }
             }.padding(.bottom, 24)
         }.scrollIndicators(.hidden).sensoryFeedback(.selection, trigger: period)
+            .confirmationDialog("将这场训练计入当前账户并自动备份？", isPresented: Binding(
+                get: { review != nil }, set: { if !$0 { review = nil } }
+            ), titleVisibility: .visible, presenting: review) { workout in
+                Button("确认是我的训练") { store.confirmWorkout(workout.id) }
+                Button("暂不认领", role: .cancel) {}
+            } message: { workout in
+                Text("\(workout.startedAt.formatted(date: .abbreviated, time: .shortened)) · \(workout.count) 次 · \(workout.duration.clockText)")
+            }
     }
 
     private var header: some View {

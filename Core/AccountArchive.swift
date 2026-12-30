@@ -80,6 +80,8 @@ struct DailyGoal: Equatable {
 struct TrainingProfile: Codable {
     var member: MemberProfile?
     var workouts: [Workout] = []
+    // Only on the phone, never in history or a sync batch until explicitly confirmed.
+    var awaitingReview: [Workout]?
     private(set) var goal = DailyGoal.standard.total
     private(set) var goalSets: Int?
     private(set) var repsPerSet: Int?
@@ -157,14 +159,40 @@ struct AccountArchive: Codable {
         ownership.select("")
     }
 
-    mutating func receive(_ workout: Workout) -> Bool {
+    mutating func receive(_ workout: Workout, identity: Ownership.Change? = nil) -> Bool {
         let id = ownership.owner(at: workout.startedAt)
-        guard id != "deleted" else { return true }
-        if let existing = profiles.values.lazy.compactMap({ $0.workouts.first { $0.id == workout.id } }).first {
-            return existing == workout
+        if let identity {
+            guard !identity.owner.isEmpty, identity.owner != "deleted", identity.start <= workout.startedAt else { return false }
+            // Deletion replaces the original login interval even when the watch
+            // started offline after another account had already signed in.
+            if ownership.changes.contains(.init(start: identity.start, owner: "deleted")) { return true }
+        } else if id == "deleted" {
+            return true
+        }
+        for profile in profiles.values {
+            if let existing = profile.workouts.first(where: { $0.id == workout.id })
+                ?? profile.awaitingReview?.first(where: { $0.id == workout.id }) {
+                return existing == workout
+            }
         }
         guard workout.isValid else { return false }
+        if let identity, identity.owner != id {
+            // Never create a guest record or credit the new account on disagreement.
+            // With no local profile, keep the watch copy pending until sign-in.
+            guard var profile = profiles[identity.owner] else { return false }
+            profile.awaitingReview = (profile.awaitingReview ?? []) + [workout]
+            profiles[identity.owner] = profile
+            return true
+        }
         profiles[id, default: TrainingProfile()].merge([workout])
+        return true
+    }
+
+    mutating func confirmWorkout(_ id: UUID) -> Bool {
+        guard hasCompletedProfile, var review = active.awaitingReview,
+              let index = review.firstIndex(where: { $0.id == id }) else { return false }
+        active.merge([review.remove(at: index)])
+        active.awaitingReview = review.isEmpty ? nil : review
         return true
     }
 }

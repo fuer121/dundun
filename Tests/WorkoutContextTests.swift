@@ -20,7 +20,7 @@ final class WorkoutContextTests: XCTestCase {
         XCTAssertFalse(session.canReview(ownership: phone.ownership, canTrain: true))
         let progress = session.progress(current: 20)
         let record = session.record(count: 20, detected: 20, confidence: nil, duration: 60)
-        XCTAssertTrue(phone.receive(record))
+        XCTAssertTrue(phone.receive(record, identity: session.identity))
         XCTAssertEqual(phone.profiles["A"]?.workouts, [record])
         XCTAssertEqual(phone.active.workouts, [previous])
         XCTAssertEqual(progress.total, 20)
@@ -47,8 +47,61 @@ final class WorkoutContextTests: XCTestCase {
         let corrected = session.record(count: 20, detected: 19, confidence: 0.9, duration: 60)
         XCTAssertEqual(draft.id, corrected.id)
         XCTAssertEqual(corrected.startedAt, noon)
-        XCTAssertTrue(phone.receive(corrected))
+        XCTAssertTrue(phone.receive(corrected, identity: session.identity))
         XCTAssertEqual(phone.active.workouts, [corrected])
+    }
+
+    func testStaleOfflineIdentityWaitsForOriginalAccountAndSurvivesReplay() throws {
+        var phone = AccountArchive()
+        phone.ownership.select("A", at: noon.addingTimeInterval(-600))
+        phone.active.member = MemberProfile(number: "123456789", nickname: "原用户", revision: 1)
+        let offline = phone.ownership
+        phone.ownership.select("B", at: noon.addingTimeInterval(-120))
+        phone.active.member = MemberProfile(number: "987654321", nickname: "新用户", revision: 1)
+        let session = try XCTUnwrap(WorkoutContext(startedAt: noon, ownership: offline,
+                                                   goal: .standard, archive: WorkoutArchive()))
+        let record = session.record(count: 20, detected: 19, confidence: nil, duration: 60)
+        let saved = WorkoutArchive(workouts: [record], pending: [record.id], identities: [record.id: session.identity])
+        let watch = try JSONDecoder().decode(WorkoutArchive.self, from: JSONEncoder().encode(saved))
+        let identity = try XCTUnwrap(watch.identities?[record.id])
+        XCTAssertEqual(watch.dailyProgress(on: noon, ownership: phone.ownership, goal: .standard).total, 0)
+        for _ in 0..<2 {
+            XCTAssertTrue(phone.receive(record, identity: identity))
+            phone = try JSONDecoder().decode(AccountArchive.self, from: JSONEncoder().encode(phone))
+        }
+        XCTAssertNil(phone.active.awaitingReview)
+        XCTAssertFalse(phone.confirmWorkout(record.id))
+        XCTAssertTrue(phone.active.workouts.isEmpty)
+        XCTAssertTrue(phone.profiles["A"]!.workouts.isEmpty)
+        XCTAssertNil(phone.profiles[""])
+        phone.ownership.select("A", at: noon.addingTimeInterval(120))
+        XCTAssertEqual(phone.active.awaitingReview, [record])
+        XCTAssertTrue(phone.confirmWorkout(record.id))
+        XCTAssertFalse(phone.confirmWorkout(record.id))
+        XCTAssertTrue(phone.receive(record, identity: identity))
+        XCTAssertNil(phone.active.awaitingReview)
+        XCTAssertEqual(phone.active.workouts, [record])
+        phone.removeActive()
+        XCTAssertTrue(phone.receive(record, identity: identity))
+        XCTAssertNil(phone.profiles["A"])
+        XCTAssertTrue(phone.profiles["B"]!.workouts.isEmpty)
+    }
+
+    func testOfflineLogoutDoesNotTurnNewWatchRecordsIntoMigratableGuestHistory() throws {
+        var phone = AccountArchive()
+        phone.ownership.select("A", at: noon.addingTimeInterval(-300))
+        let identity = try XCTUnwrap(phone.ownership.changes.last)
+        phone.ownership.select("", at: noon.addingTimeInterval(-60))
+        let record = Workout(id: UUID(), startedAt: noon, duration: 40, count: 10, detected: 10, confidence: nil)
+        XCTAssertFalse(phone.receive(record, identity: identity)) // No local A profile: keep pending on watch.
+        phone.profiles["A"] = TrainingProfile()
+        XCTAssertTrue(phone.receive(record, identity: identity))
+        XCTAssertTrue(phone.active.workouts.isEmpty)
+        phone.ownership.select("B", at: noon.addingTimeInterval(60))
+        phone.importGuest()
+        XCTAssertTrue(phone.receive(record, identity: identity))
+        XCTAssertTrue(phone.active.workouts.isEmpty)
+        XCTAssertEqual(phone.profiles["A"]?.awaitingReview, [record])
     }
 
     func testGoalAndSavedRepsStayFixedUntilNextStart() throws {
