@@ -22,8 +22,8 @@ enum WatchStatus: String {
 final class WorkoutStore: NSObject, ObservableObject {
     private typealias Archive = WorkoutArchive
 
-    @Published private(set) var workouts: [Workout] = []
     #if os(iOS)
+    @Published private(set) var workouts: [Workout] = []
     @Published var accounts = AccountArchive()
     @Published var login: LoginSession?
     @Published var sessionVerified = false
@@ -35,18 +35,13 @@ final class WorkoutStore: NSObject, ObservableObject {
     var dailyGoal: DailyGoal { accounts.active.dailyGoal }
     @Published private(set) var status: WatchStatus = .connecting
     #else
+    @Published private(set) var archive = WorkoutArchive()
     @Published private(set) var status = "正在连接"
     @Published var ownership = Ownership()
     @Published private(set) var canTrain = false
     @Published private(set) var dailyGoal: DailyGoal
-    func dailyProgress(on date: Date = .now, current: Int = 0) -> DailyProgress {
-        let day = Calendar.autoupdatingCurrent.dateInterval(of: .day, for: date)
-        let saved = workouts.reduce(0) { sum, workout in
-            guard let day, workout.startedAt >= day.start, workout.startedAt < day.end,
-                  ownership.owner(at: workout.startedAt) == ownership.active else { return sum }
-            return sum + workout.count
-        }
-        return DailyProgress(goal: dailyGoal, saved: saved, current: current)
+    func dailyProgress() -> DailyProgress {
+        archive.dailyProgress(on: .now, ownership: ownership, goal: dailyGoal)
     }
     #endif
     @Published var errorMessage: String?
@@ -59,7 +54,6 @@ final class WorkoutStore: NSObject, ObservableObject {
         #endif
         return URL.applicationSupportDirectory.appending(path: "workouts.json")
     }()
-    private var pending: Set<UUID> = []
     private(set) var loaded = false
     private var settingsChangedAt: Date
 
@@ -176,8 +170,8 @@ final class WorkoutStore: NSObject, ObservableObject {
         }
         #else
         receiveSettings(session.receivedApplicationContext)
-        status = pending.isEmpty ? (workouts.isEmpty ? "同步已就绪" : "已同步") : "\(pending.count) 条待同步"
-        for workout in workouts where pending.contains(workout.id) {
+        status = archive.pending.isEmpty ? (archive.workouts.isEmpty ? "同步已就绪" : "已同步") : "\(archive.pending.count) 条待同步"
+        for workout in archive.workouts where archive.pending.contains(workout.id) {
             do {
                 let data = try JSONEncoder().encode(workout)
                 send(["workout": data], id: workout.id)
@@ -189,7 +183,7 @@ final class WorkoutStore: NSObject, ObservableObject {
     }
 
     @discardableResult
-    func save(_ workout: Workout) -> Bool {
+    func save(_ workout: Workout, identity: Ownership.Change? = nil) -> Bool {
         guard workout.isValid else {
             errorMessage = "训练数据无效，请检查次数和时长。"
             return false
@@ -202,10 +196,13 @@ final class WorkoutStore: NSObject, ObservableObject {
         syncAccount()
         return true
         #else
-        if let existing = workouts.first(where: { $0.id == workout.id }) {
+        guard let identity, identity.owner == ownership.active, canTrain else { return false }
+        if let existing = archive.workouts.first(where: { $0.id == workout.id }) {
             return existing == workout
         }
-        var archive = Archive(workouts: workouts, pending: pending)
+        var archive = self.archive
+        if archive.identities == nil { archive.identities = [:] }
+        archive.identities?[workout.id] = identity
         archive.workouts.append(workout)
         archive.workouts.sort { $0.startedAt > $1.startedAt }
         archive.pending.insert(workout.id)
@@ -238,8 +235,7 @@ final class WorkoutStore: NSObject, ObservableObject {
                 ownership = (try? JSONDecoder().decode(Ownership.self, from: data)) ?? Ownership()
                 canTrain = !ownership.active.isEmpty && UserDefaults.standard.bool(forKey: "canTrain")
             }
-            workouts = archive.workouts
-            pending = archive.pending
+            self.archive = archive
             loaded = true
             #endif
         } catch {
@@ -253,8 +249,7 @@ final class WorkoutStore: NSObject, ObservableObject {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(archive).write(to: file, options: .atomic)
             #if os(watchOS)
-            workouts = archive.workouts
-            pending = archive.pending
+            self.archive = archive
             #endif
             return true
         } catch {
@@ -291,9 +286,10 @@ final class WorkoutStore: NSObject, ObservableObject {
         #else
         guard packet["saved"] as? Bool == true else { return }
         Task { @MainActor in
-            guard loaded, pending.contains(id) else { return }
-            let archive = Archive(workouts: workouts, pending: pending.subtracting([id]))
-            if persist(archive) { status = pending.isEmpty ? "已同步" : "\(pending.count) 条待同步" }
+            guard loaded, archive.pending.contains(id) else { return }
+            var next = archive
+            next.pending.remove(id)
+            if persist(next) { status = next.pending.isEmpty ? "已同步" : "\(next.pending.count) 条待同步" }
         }
         #endif
     }

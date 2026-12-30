@@ -61,8 +61,22 @@ private struct WatchHome: View {
                         }
                     }
                 }
-            case .training, .paused: training
-            case .review: review
+            case .training, .paused, .review:
+                if let context = session.context, session.canReview {
+                    let progress = context.progress(current: session.count)
+                    let day = Calendar.current.isDateInToday(context.startedAt) ? "今日" : "开练日"
+                    if session.stage == .review { review(progress, day: day) }
+                    else { training(progress, day: day) }
+                } else {
+                    ScrollView {
+                        VStack(spacing: 10) {
+                            Text("本场待核对").font(.headline)
+                            Text("请在 iPhone 登录开练时的账户，连接手表后核对并保存。")
+                                .font(.footnote).foregroundStyle(Color.muted)
+                            Button("放弃本场", role: .destructive) { confirmDiscard = true }.font(.footnote)
+                        }
+                    }
+                }
             }
         }
         .padding(.horizontal, 6)
@@ -174,9 +188,8 @@ private struct WatchHome: View {
         }
     }
 
-    private var training: some View {
+    private func training(_ progress: DailyProgress, day: String) -> some View {
         let paused = session.stage == .paused
-        let progress = session.dailyProgress
         let goal = progress.goal
         let currentSet = progress.repsInSet
         return ScrollView {
@@ -197,7 +210,7 @@ private struct WatchHome: View {
                     .accessibilityLabel("本组 \(currentSet) 次，共 \(goal.repsPerSet) 次")
                     .overlay {
                         if let celebration = session.celebration, celebration == progress.completion {
-                            SetCelebration(completion: celebration)
+                            SetCelebration(completion: celebration, day: day)
                                 .id(celebration)
                                 .task {
                                     do { try await Task.sleep(for: .seconds(celebration == .dailyGoal ? 2.4 : 1.6)) }
@@ -208,9 +221,9 @@ private struct WatchHome: View {
                     }
                 HStack(spacing: 3) {
                     if progress.goalReached {
-                        Image(systemName: "checkmark.circle.fill").accessibilityLabel("今日目标完成")
+                        Image(systemName: "checkmark.circle.fill").accessibilityLabel("\(day)目标完成")
                     }
-                    Text("今日 \(progress.total) / \(goal.total) · \(progress.completedSets) / \(goal.sets) 组")
+                    Text("\(day) \(progress.total) / \(goal.total) · \(progress.completedSets) / \(goal.sets) 组")
                 }
                 .font(.caption2).foregroundStyle(progress.goalReached ? Color.ink : .muted)
                 .lineLimit(1).minimumScaleFactor(0.65)
@@ -226,7 +239,7 @@ private struct WatchHome: View {
         }
     }
 
-    private var review: some View {
+    private func review(_ progress: DailyProgress, day: String) -> some View {
         ScrollView {
             VStack(spacing: Spacing.inline) {
                 Text("核对次数 · \(session.elapsed.clockText)").font(.footnote).foregroundStyle(Color.muted)
@@ -238,9 +251,8 @@ private struct WatchHome: View {
                         .animation(reduceMotion ? nil : .snappy, value: session.count)
                     Button { session.adjust(1) } label: { Image(systemName: "plus").frame(width: 38, height: 38).contentShape(Rectangle()) }.accessibilityLabel("增加一次")
                 }
-                let progress = session.dailyProgress
                 if progress.goalReached {
-                    Text("今日目标完成 · \(progress.completedSets) / \(progress.goal.sets) 组")
+                    Text("\(day)目标完成 · \(progress.completedSets) / \(progress.goal.sets) 组")
                         .font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 if let confidence = session.confidence {
@@ -249,9 +261,7 @@ private struct WatchHome: View {
                 if let message = session.reviewHint {
                     Text(message).font(.caption2).foregroundStyle(Color.muted)
                 }
-                primary("保存记录") {
-                    if let workout = session.record(), store.save(workout) { session.discard() }
-                }.disabled(session.count < 1)
+                primary("保存记录", action: session.save).disabled(session.count < 1)
                 Button("放弃记录", role: .destructive) { confirmDiscard = true }.font(.footnote)
                 #if DEBUG
                 if session.canSaveTrace {
@@ -276,13 +286,14 @@ private struct WatchHome: View {
 
 private struct SetCelebration: View {
     let completion: DailyProgress.Completion
+    var day = "今日"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var launched = false
 
     private var message: (symbol: String, title: String) {
         switch completion {
         case .set(let number): ("checkmark.circle.fill", "第 \(number) 组完成！")
-        case .dailyGoal: ("trophy.fill", "今日目标完成！")
+        case .dailyGoal: ("trophy.fill", "\(day)目标完成！")
         case .extraSet(let number): ("bolt.fill", "加练第 \(number) 组完成！")
         }
     }

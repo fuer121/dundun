@@ -5,6 +5,23 @@ struct WorkoutArchive: Codable {
     var workouts: [Workout] = []
     var pending: Set<UUID> = []
     var accounts: AccountArchive?
+    // Watch-only metadata; older records still use the phone's timeline.
+    var identities: [UUID: Ownership.Change]?
+
+    func owner(of workout: Workout, ownership: Ownership) -> String {
+        identities?[workout.id]?.owner ?? ownership.owner(at: workout.startedAt)
+    }
+
+    func dailyProgress(on date: Date, ownership: Ownership, goal: DailyGoal,
+                       calendar: Calendar = .current) -> DailyProgress {
+        let day = calendar.dateInterval(of: .day, for: date)
+        let saved = workouts.reduce(0) { sum, workout in
+            guard let day, workout.startedAt >= day.start, workout.startedAt < day.end,
+                  owner(of: workout, ownership: ownership) == ownership.active else { return sum }
+            return sum + workout.count
+        }
+        return DailyProgress(goal: goal, saved: saved)
+    }
 }
 
 struct MemberProfile: Codable, Equatable {
