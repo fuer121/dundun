@@ -8,6 +8,30 @@ struct WorkoutArchive: Codable {
     // Watch-only metadata; older records still use the phone's timeline.
     var identities: [UUID: Ownership.Change]?
 
+    /// Only publish a new snapshot after the workout, identity and pending ID are durable together.
+    func saveForDelivery(_ workout: Workout, identity: Ownership.Change, commit: (Self) -> Bool) -> Bool {
+        guard workout.isValid, !identity.owner.isEmpty, identity.owner != "deleted",
+              identity.start <= workout.startedAt else { return false }
+        if let existing = workouts.first(where: { $0.id == workout.id }) {
+            return existing == workout && identities?[workout.id] == identity
+        }
+        var next = self
+        if next.identities == nil { next.identities = [:] }
+        next.identities?[workout.id] = identity
+        next.workouts.append(workout)
+        next.workouts.sort { $0.startedAt > $1.startedAt }
+        next.pending.insert(workout.id)
+        return commit(next)
+    }
+
+    @discardableResult
+    func acknowledge(_ id: UUID, commit: (Self) -> Bool) -> Bool {
+        guard pending.contains(id) else { return true }
+        var next = self
+        next.pending.remove(id)
+        return commit(next)
+    }
+
     private func belongsToActiveAccount(_ workout: Workout, _ ownership: Ownership) -> Bool {
         if let identity = identities?[workout.id] { return identity.owner == ownership.active }
         return ownership.owner(at: workout.startedAt) == ownership.active

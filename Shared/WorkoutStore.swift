@@ -45,13 +45,13 @@ final class WorkoutStore: NSObject, ObservableObject {
     #endif
     @Published var errorMessage: String?
 
-    private let file: URL = {
+    private let file: WorkoutArchiveFile = {
         #if os(iOS) && DEBUG && targetEnvironment(simulator)
         if CommandLine.arguments.contains("-localAccounts") {
-            return URL.applicationSupportDirectory.appending(path: "accounts-simulator.json")
+            return WorkoutArchiveFile(url: URL.applicationSupportDirectory.appending(path: "accounts-simulator.json"))
         }
         #endif
-        return URL.applicationSupportDirectory.appending(path: "workouts.json")
+        return WorkoutArchiveFile(url: URL.applicationSupportDirectory.appending(path: "workouts.json"))
     }()
     private(set) var loaded = false
     private var settingsChangedAt: Date
@@ -202,16 +202,7 @@ final class WorkoutStore: NSObject, ObservableObject {
         return true
         #else
         guard let identity, identity.owner == ownership.active, canTrain else { return false }
-        if let existing = archive.workouts.first(where: { $0.id == workout.id }) {
-            return existing == workout
-        }
-        var archive = self.archive
-        if archive.identities == nil { archive.identities = [:] }
-        archive.identities?[workout.id] = identity
-        archive.workouts.append(workout)
-        archive.workouts.sort { $0.startedAt > $1.startedAt }
-        archive.pending.insert(workout.id)
-        guard persist(archive) else { return false }
+        guard archive.saveForDelivery(workout, identity: identity, commit: persist) else { return false }
         refresh()
         return true
         #endif
@@ -219,9 +210,7 @@ final class WorkoutStore: NSObject, ObservableObject {
 
     private func load() {
         do {
-            let archive: Archive
-            do { archive = try JSONDecoder().decode(Archive.self, from: Data(contentsOf: file)) }
-            catch CocoaError.fileReadNoSuchFile { archive = Archive() }
+            let archive = try file.read()
             #if os(iOS)
             var next = archive.accounts ?? AccountArchive(profiles: ["": TrainingProfile(
                 workouts: archive.workouts, goal: UserDefaults.standard.object(forKey: "goal") as? Int ?? 60)])
@@ -251,8 +240,7 @@ final class WorkoutStore: NSObject, ObservableObject {
     // Commit the workout and its delivery state together, including after an app restart.
     private func persist(_ archive: Archive) -> Bool {
         do {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(archive).write(to: file, options: .atomic)
+            try file.write(archive)
             #if os(watchOS)
             self.archive = archive
             #endif
@@ -297,10 +285,8 @@ final class WorkoutStore: NSObject, ObservableObject {
         #else
         guard packet["saved"] as? Bool == true else { return }
         Task { @MainActor in
-            guard loaded, archive.pending.contains(id) else { return }
-            var next = archive
-            next.pending.remove(id)
-            _ = persist(next)
+            guard loaded else { return }
+            archive.acknowledge(id, commit: persist)
         }
         #endif
     }
