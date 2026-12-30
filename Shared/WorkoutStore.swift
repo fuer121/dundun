@@ -175,11 +175,8 @@ final class WorkoutStore: NSObject, ObservableObject {
         receiveSettings(session.receivedApplicationContext)
         for workout in archive.workouts where archive.pending.contains(workout.id) {
             do {
-                var packet = ["workout": try JSONEncoder().encode(workout)]
-                if let identity = archive.identities?[workout.id] {
-                    packet["identity"] = try JSONEncoder().encode(identity)
-                }
-                send(packet, id: workout.id)
+                let delivery = WorkoutDelivery(workout, identity: archive.identities?[workout.id])
+                send(try delivery.packet())
             } catch {
                 errorMessage = "已存手表，暂时无法传到手机。"
             }
@@ -187,26 +184,30 @@ final class WorkoutStore: NSObject, ObservableObject {
         #endif
     }
 
+    #if os(iOS)
+    private func receive(_ delivery: WorkoutDelivery) {
+        if !loaded { load() }
+        guard loaded else { return }
+        let result = delivery.deliver(to: accounts, commit: commit)
+        if result.shouldAcknowledge {
+            send(["id": delivery.workout.id.uuidString, "saved": true])
+        }
+        if result.shouldStartBackup(for: accounts.ownership.active) { syncAccount() }
+    }
+    #else
     @discardableResult
-    func save(_ workout: Workout, identity: Ownership.Change? = nil) -> Bool {
+    func save(_ workout: Workout, identity: Ownership.Change) -> Bool {
         guard workout.isValid else {
             errorMessage = "训练数据无效，请检查次数和时长。"
             return false
         }
         if !loaded { load() }
-        guard loaded else { return false }
-        #if os(iOS)
-        var next = accounts
-        guard next.receive(workout, identity: identity), commit(next) else { return false }
-        syncAccount()
-        return true
-        #else
-        guard let identity, identity.owner == ownership.active, canTrain else { return false }
+        guard loaded, identity.owner == ownership.active, canTrain else { return false }
         guard archive.saveForDelivery(workout, identity: identity, commit: persist) else { return false }
         refresh()
         return true
-        #endif
     }
+    #endif
 
     private func load() {
         do {
@@ -251,13 +252,11 @@ final class WorkoutStore: NSObject, ObservableObject {
         }
     }
 
-    private func send(_ payload: [String: Any], id: UUID) {
+    private func send(_ packet: [String: Any]) {
         let session = WCSession.default
-        guard session.activationState == .activated else { return }
-        var packet = payload
-        packet["id"] = id.uuidString
+        guard session.activationState == .activated, let key = packet["id"] as? String else { return }
         #if !targetEnvironment(simulator)
-        if !session.outstandingUserInfoTransfers.contains(where: { $0.userInfo["id"] as? String == id.uuidString }) {
+        if !session.outstandingUserInfoTransfers.contains(where: { $0.userInfo["id"] as? String == key }) {
             session.transferUserInfo(packet)
         }
         #endif
@@ -267,23 +266,12 @@ final class WorkoutStore: NSObject, ObservableObject {
     }
 
     nonisolated private func receive(_ packet: [String: Any]) {
-        guard let key = packet["id"] as? String, let id = UUID(uuidString: key) else { return }
         #if os(iOS)
-        guard let data = packet["workout"] as? Data,
-              let workout = try? JSONDecoder().decode(Workout.self, from: data),
-              workout.id == id else { return }
-        let identity: Ownership.Change?
-        if let raw = packet["identity"] {
-            guard let data = raw as? Data,
-                  let decoded = try? JSONDecoder().decode(Ownership.Change.self, from: data) else { return }
-            identity = decoded
-        } else { identity = nil } // Existing watches send only the workout.
-        Task { @MainActor in
-            // Resend the receipt on a duplicate in case the previous receipt was lost.
-            if save(workout, identity: identity) { send(["saved": true], id: id) }
-        }
+        guard let delivery = WorkoutDelivery(packet: packet) else { return }
+        Task { @MainActor in receive(delivery) }
         #else
-        guard packet["saved"] as? Bool == true else { return }
+        guard packet["saved"] as? Bool == true,
+              let key = packet["id"] as? String, let id = UUID(uuidString: key) else { return }
         Task { @MainActor in
             guard loaded else { return }
             archive.acknowledge(id, commit: persist)

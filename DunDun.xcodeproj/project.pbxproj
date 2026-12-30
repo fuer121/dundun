@@ -29,6 +29,7 @@
 		6CF9E7162804CC138B2102E1 /* FriendRoster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 390947B055356043635B6726 /* FriendRoster.swift */; };
 		76440CF08F03A22A37140556 /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59672B8B4735CEB980240E6C /* WorkoutStore.swift */; };
 		7BCE2DBB6F54605265163584 /* FriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC984C2D1739599B06118615 /* FriendsView.swift */; };
+		86247102E6AE1861D7B4F292 /* WorkoutDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B6653AB71018D7D9C82548A /* WorkoutDelivery.swift */; };
 		8ACB9B976CF3F61BA67FBE2B /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59672B8B4735CEB980240E6C /* WorkoutStore.swift */; };
 		8DE67D57D2F20335447FDC2A /* RaceSettlement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32EBB4B21D54FB4DE50FC822 /* RaceSettlement.swift */; };
 		985EEC5B8620ACCF2CA85634 /* WorkoutController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F5A824DACB0413AB89CEC2F /* WorkoutController.swift */; };
@@ -38,6 +39,7 @@
 		C65A890D270B84398D1EAAB2 /* WorkoutArchiveFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10523EA0E4F78EC9CD4B1F8C /* WorkoutArchiveFile.swift */; };
 		C6ABACC02CBE4670A50160AE /* DailySummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AFBF450F1592F8F6A70847F /* DailySummary.swift */; };
 		D36D27B1E9E09700AB2CD472 /* FriendRaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 581AB8CCD7546AFEC833CC92 /* FriendRaces.swift */; };
+		D64E01FE7EF5BACC0A8A7AD8 /* WorkoutDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B6653AB71018D7D9C82548A /* WorkoutDelivery.swift */; };
 		D998D7DA7A9797E3056272FC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FF731FF9F81F04C4B612DE4D /* Assets.xcassets */; };
 		E772A9CCF4A44237A22AFF23 /* AccountArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3D40A49B08DBE2122FFB857 /* AccountArchive.swift */; };
 		EEF309EE20DD863C69936B80 /* MemberEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4DC5A2B294BD25EF9E38811 /* MemberEditor.swift */; };
@@ -79,6 +81,7 @@
 		34F26B42A3CD7DE061064EB9 /* Accounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts.swift; sourceTree = "<group>"; };
 		390947B055356043635B6726 /* FriendRoster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendRoster.swift; sourceTree = "<group>"; };
 		4451374A68661541538A740F /* RaceScores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceScores.swift; sourceTree = "<group>"; };
+		4B6653AB71018D7D9C82548A /* WorkoutDelivery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutDelivery.swift; sourceTree = "<group>"; };
 		4D9932EA6D2A36B8A0BD1F2C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		581AB8CCD7546AFEC833CC92 /* FriendRaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendRaces.swift; sourceTree = "<group>"; };
 		59672B8B4735CEB980240E6C /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
@@ -125,6 +128,7 @@
 				79E368CA14360ADEC76A75B7 /* MotionDetector.swift */,
 				829AE05CAABF83F2A559BE3F /* Workout.swift */,
 				10523EA0E4F78EC9CD4B1F8C /* WorkoutArchiveFile.swift */,
+				4B6653AB71018D7D9C82548A /* WorkoutDelivery.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -313,6 +317,7 @@
 				151CA741E964BA0453CC8EE7 /* WeChat.swift in Sources */,
 				27E0A76EA4E1797448C12556 /* Workout.swift in Sources */,
 				F194A0182E62B10F60690D68 /* WorkoutArchiveFile.swift in Sources */,
+				86247102E6AE1861D7B4F292 /* WorkoutDelivery.swift in Sources */,
 				76440CF08F03A22A37140556 /* WorkoutStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -328,6 +333,7 @@
 				240BDC62DC43274914178BE4 /* Workout.swift in Sources */,
 				C65A890D270B84398D1EAAB2 /* WorkoutArchiveFile.swift in Sources */,
 				985EEC5B8620ACCF2CA85634 /* WorkoutController.swift in Sources */,
+				D64E01FE7EF5BACC0A8A7AD8 /* WorkoutDelivery.swift in Sources */,
 				8ACB9B976CF3F61BA67FBE2B /* WorkoutStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

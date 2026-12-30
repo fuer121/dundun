@@ -233,33 +233,33 @@ struct AccountArchive: Codable {
         ownership.select("")
     }
 
-    mutating func receive(_ workout: Workout, identity: Ownership.Change? = nil) -> Bool {
+    mutating func receive(_ workout: Workout, identity: Ownership.Change? = nil) -> WorkoutReception {
+        guard workout.isValid else { return .invalid }
         let id = ownership.owner(at: workout.startedAt)
         if let identity {
-            guard !identity.owner.isEmpty, identity.owner != "deleted", identity.start <= workout.startedAt else { return false }
+            guard !identity.owner.isEmpty, identity.owner != "deleted", identity.start <= workout.startedAt else { return .invalid }
             // Deletion replaces the original login interval even when the watch
             // started offline after another account had already signed in.
-            if ownership.changes.contains(.init(start: identity.start, owner: "deleted")) { return true }
+            if ownership.changes.contains(.init(start: identity.start, owner: "deleted")) { return .deleted }
         } else if id == "deleted" {
-            return true
+            return .deleted
         }
-        for profile in profiles.values {
+        for (owner, profile) in profiles {
             if let existing = profile.workouts.first(where: { $0.id == workout.id })
                 ?? profile.awaitingReview?.first(where: { $0.id == workout.id }) {
-                return existing == workout
+                return existing == workout && owner == (identity?.owner ?? id) ? .duplicate : .conflict
             }
         }
-        guard workout.isValid else { return false }
         if let identity, identity.owner != id {
             // Never create a guest record or credit the new account on disagreement.
             // With no local profile, keep the watch copy pending until sign-in.
-            guard var profile = profiles[identity.owner] else { return false }
+            guard var profile = profiles[identity.owner] else { return .missingProfile }
             profile.awaitingReview = (profile.awaitingReview ?? []) + [workout]
             profiles[identity.owner] = profile
-            return true
+            return .awaitingReview
         }
         profiles[id, default: TrainingProfile()].merge([workout])
-        return true
+        return .recorded(owner: id)
     }
 
     mutating func confirmWorkout(_ id: UUID) -> Bool {

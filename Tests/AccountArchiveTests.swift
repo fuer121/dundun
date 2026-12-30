@@ -12,7 +12,7 @@ final class AccountArchiveTests: XCTestCase {
         var phone = AccountArchive()
         phone.ownership.select("A", at: workout.startedAt)
         XCTAssertEqual(watch.deliveryCounts(for: phone.ownership).pending, 1)
-        XCTAssertTrue(phone.receive(workout))
+        XCTAssertEqual(phone.receive(workout), .recorded(owner: "A"))
         watch.pending.remove(workout.id)
         XCTAssertEqual(watch.deliveryCounts(for: phone.ownership).received, 1)
         XCTAssertEqual(phone.active.pendingBackupCount, 1)
@@ -22,7 +22,7 @@ final class AccountArchiveTests: XCTestCase {
         phone.ownership.select("A", at: workout.startedAt.addingTimeInterval(90))
         phone.active.uploaded.insert(workout.id)
         XCTAssertEqual(phone.active.pendingBackupCount, 0)
-        XCTAssertTrue(phone.receive(workout))
+        XCTAssertEqual(phone.receive(workout), .duplicate)
         XCTAssertEqual(phone.active.pendingBackupCount, 0)
     }
 
@@ -40,9 +40,9 @@ final class AccountArchiveTests: XCTestCase {
         let restored = try JSONDecoder().decode(WorkoutArchive.self, from: JSONEncoder().encode(watch))
         XCTAssertEqual(restored.pending, watch.pending)
         XCTAssertEqual(restored.identities, watch.identities)
-        for _ in 0..<2 {
+        for expected in [WorkoutReception.recorded(owner: "A"), .duplicate] {
             for workout in restored.workouts where restored.pending.contains(workout.id) {
-                XCTAssertTrue(phone.receive(workout, identity: restored.identities?[workout.id]))
+                XCTAssertEqual(phone.receive(workout, identity: restored.identities?[workout.id]), expected)
             }
             phone = try JSONDecoder().decode(AccountArchive.self, from: JSONEncoder().encode(phone))
         }
@@ -54,8 +54,8 @@ final class AccountArchiveTests: XCTestCase {
         XCTAssertEqual(progress.completedSets, 1)
         phone.removeActive()
         for workout in restored.workouts {
-            XCTAssertTrue(phone.receive(workout, identity: identity))
-            XCTAssertTrue(phone.receive(workout)) // An older watch can still replay the original payload.
+            XCTAssertEqual(phone.receive(workout, identity: identity), .deleted)
+            XCTAssertEqual(phone.receive(workout), .deleted) // Old watch without identity.
         }
         XCTAssertNil(phone.profiles["A"])
         XCTAssertTrue(phone.active.workouts.isEmpty)
@@ -118,7 +118,7 @@ final class AccountArchiveTests: XCTestCase {
         let data = Data(#"{"workouts":[],"goal":85,"backup":false,"changed":false,"uploaded":[]}"#.utf8)
         var archive = AccountArchive()
         let guest = Workout(id: UUID(), startedAt: .now, duration: 30, count: 10, detected: 10, confidence: nil)
-        XCTAssertTrue(archive.receive(guest))
+        XCTAssertEqual(archive.receive(guest), .recorded(owner: ""))
         archive.ownership.select("A")
         archive.active = try JSONDecoder().decode(TrainingProfile.self, from: data)
         archive.active.member = MemberProfile(number: "123456789", nickname: "企鹅", revision: 1)
@@ -154,24 +154,24 @@ final class AccountArchiveTests: XCTestCase {
         archive.ownership.select("A", at: start)
         archive.ownership.select("B", at: start.addingTimeInterval(10))
         let record = Workout(id: UUID(), startedAt: start, duration: 20, count: 5, detected: 4, confidence: nil)
-        XCTAssertTrue(archive.receive(record))
+        XCTAssertEqual(archive.receive(record), .recorded(owner: "A"))
         XCTAssertTrue(archive.active.workouts.isEmpty)
         archive.ownership.select("A", at: start.addingTimeInterval(20))
         XCTAssertEqual(archive.active.workouts, [record])
         archive.removeActive()
-        XCTAssertTrue(archive.receive(record))
+        XCTAssertEqual(archive.receive(record), .deleted)
         XCTAssertNil(archive.profiles["A"])
         XCTAssertTrue(archive.active.workouts.isEmpty)
     }
     func testExplicitMigrationAndReplay() throws {
         var archive = AccountArchive()
         let record = Workout(id: UUID(), startedAt: Date.now.addingTimeInterval(-60), duration: 20, count: 5, detected: 5, confidence: nil)
-        XCTAssertTrue(archive.receive(record))
+        XCTAssertEqual(archive.receive(record), .recorded(owner: ""))
         archive.ownership.select("A")
         XCTAssertTrue(archive.active.workouts.isEmpty)
         archive.importGuest()
         archive = try JSONDecoder().decode(AccountArchive.self, from: JSONEncoder().encode(archive))
-        XCTAssertTrue(archive.receive(record))
+        XCTAssertEqual(archive.receive(record), .duplicate)
         XCTAssertEqual(archive.active.workouts.count, 1)
         archive.ownership.select("")
         XCTAssertTrue(archive.active.workouts.isEmpty)
