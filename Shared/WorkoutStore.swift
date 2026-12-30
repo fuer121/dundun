@@ -30,18 +30,17 @@ final class WorkoutStore: NSObject, ObservableObject {
     @Published var busy = false
     @Published var syncing = false
     @Published var accountMessage: String?
-    @Published var syncStatus = "等待备份"
+    @Published var backupMessage: String?
     var needsSync = false
     var dailyGoal: DailyGoal { accounts.active.dailyGoal }
     @Published private(set) var status: WatchStatus = .connecting
     #else
     @Published private(set) var archive = WorkoutArchive()
-    @Published private(set) var status = "正在连接"
     @Published var ownership = Ownership()
     @Published private(set) var canTrain = false
     @Published private(set) var dailyGoal: DailyGoal
-    func dailyProgress() -> DailyProgress {
-        archive.dailyProgress(on: .now, ownership: ownership, goal: dailyGoal)
+    func dailyProgress(on date: Date) -> DailyProgress {
+        archive.dailyProgress(on: date, ownership: ownership, goal: dailyGoal)
     }
     #endif
     @Published var errorMessage: String?
@@ -147,8 +146,6 @@ final class WorkoutStore: NSObject, ObservableObject {
         guard WCSession.isSupported() else {
             #if os(iOS)
             status = .unsupported
-            #else
-            status = "仅本机可用"
             #endif
             return
         }
@@ -170,7 +167,6 @@ final class WorkoutStore: NSObject, ObservableObject {
         }
         #else
         receiveSettings(session.receivedApplicationContext)
-        status = archive.pending.isEmpty ? (archive.workouts.isEmpty ? "同步已就绪" : "已同步") : "\(archive.pending.count) 条待同步"
         for workout in archive.workouts where archive.pending.contains(workout.id) {
             do {
                 var packet = ["workout": try JSONEncoder().encode(workout)]
@@ -179,7 +175,7 @@ final class WorkoutStore: NSObject, ObservableObject {
                 }
                 send(packet, id: workout.id)
             } catch {
-                errorMessage = "已在手表保存，暂时无法同步。"
+                errorMessage = "已存手表，暂时无法传到手机。"
             }
         }
         #endif
@@ -298,7 +294,7 @@ final class WorkoutStore: NSObject, ObservableObject {
             guard loaded, archive.pending.contains(id) else { return }
             var next = archive
             next.pending.remove(id)
-            if persist(next) { status = next.pending.isEmpty ? "已同步" : "\(next.pending.count) 条待同步" }
+            _ = persist(next)
         }
         #endif
     }
@@ -308,13 +304,9 @@ extension WorkoutStore: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
             if activationState == .activated { refresh() }
-            else {
-                #if os(iOS)
-                status = .unavailable
-                #else
-                status = "连接暂不可用"
-                #endif
-            }
+            #if os(iOS)
+            if activationState != .activated { status = .unavailable }
+            #endif
         }
     }
 

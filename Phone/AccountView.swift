@@ -116,10 +116,17 @@ private struct AccountView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         Subhead(title: "云备份", code: "BACKUP")
-                        MenuRow(title: "自动备份", value: store.syncing ? "正在同步…" : store.syncStatus, symbol: nil)
+                        let profile = store.accounts.active
+                        let pending = profile.pendingBackupCount
+                        MenuRow(title: "云端已备份", value: "\(profile.workouts.count - pending) 场", symbol: nil)
+                        if pending > 0 {
+                            Note("已存手机，\(pending) 场待备份。")
+                        }
+                        if store.syncing { ProgressView("正在同步…") }
+                        else if let message = store.backupMessage { Note(message) }
                         Button("立即同步") { store.syncAccount() }.buttonStyle(PillStyle(fill: .volt)).disabled(store.syncing)
                         if guestCount > 0 {
-                            Button { confirmImport = true } label: { MenuRow(title: "迁移游客记录", value: "\(guestCount) 组") }
+                            Button { confirmImport = true } label: { MenuRow(title: "迁移游客记录", value: "\(guestCount) 场") }
                         }
                     }
                     VStack(spacing: 0) {

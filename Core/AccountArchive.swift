@@ -12,6 +12,16 @@ struct WorkoutArchive: Codable {
         identities?[workout.id]?.owner ?? ownership.owner(at: workout.startedAt)
     }
 
+    func deliveryCounts(for ownership: Ownership) -> (pending: Int, received: Int) {
+        var counts = (pending: 0, received: 0)
+        guard !ownership.active.isEmpty, ownership.active != "deleted" else { return counts }
+        for workout in workouts where owner(of: workout, ownership: ownership) == ownership.active {
+            if pending.contains(workout.id) { counts.pending += 1 }
+            else { counts.received += 1 }
+        }
+        return counts
+    }
+
     func dailyProgress(on date: Date, ownership: Ownership, goal: DailyGoal,
                        calendar: Calendar = .current) -> DailyProgress {
         let day = calendar.dateInterval(of: .day, for: date)
@@ -87,6 +97,10 @@ struct TrainingProfile: Codable {
     private(set) var repsPerSet: Int?
     var changed = false
     var uploaded: Set<UUID> = []
+
+    var pendingBackupCount: Int {
+        workouts.reduce(0) { $0 + (uploaded.contains($1.id) ? 0 : 1) }
+    }
 
     var dailyGoal: DailyGoal {
         get {

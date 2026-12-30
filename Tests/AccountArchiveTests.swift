@@ -2,6 +2,30 @@ import XCTest
 @testable import SquatCore
 
 final class AccountArchiveTests: XCTestCase {
+    func testPhoneReceiptIsNotCloudBackupAndCountsAreAccountScoped() throws {
+        let legacy = Data("""
+        {"workouts":[{"id":"01234567-89AB-CDEF-0123-456789ABCDEF","startedAt":1234,"duration":30,"count":20,"detected":20}],
+         "pending":["01234567-89AB-CDEF-0123-456789ABCDEF"]}
+        """.utf8)
+        var watch = try JSONDecoder().decode(WorkoutArchive.self, from: legacy)
+        let workout = try XCTUnwrap(watch.workouts.first)
+        var phone = AccountArchive()
+        phone.ownership.select("A", at: workout.startedAt)
+        XCTAssertEqual(watch.deliveryCounts(for: phone.ownership).pending, 1)
+        XCTAssertTrue(phone.receive(workout))
+        watch.pending.remove(workout.id)
+        XCTAssertEqual(watch.deliveryCounts(for: phone.ownership).received, 1)
+        XCTAssertEqual(phone.active.pendingBackupCount, 1)
+        phone.ownership.select("B", at: workout.startedAt.addingTimeInterval(60))
+        XCTAssertEqual(watch.deliveryCounts(for: phone.ownership).received, 0)
+        XCTAssertEqual(phone.active.pendingBackupCount, 0)
+        phone.ownership.select("A", at: workout.startedAt.addingTimeInterval(90))
+        phone.active.uploaded.insert(workout.id)
+        XCTAssertEqual(phone.active.pendingBackupCount, 0)
+        XCTAssertTrue(phone.receive(workout))
+        XCTAssertEqual(phone.active.pendingBackupCount, 0)
+    }
+
     func testTwoOfflineSessionsSurviveRestartAndLostReceipts() throws {
         let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
         let sessions = [0, 120].map { offset in

@@ -25,6 +25,8 @@ private struct WatchHome: View {
     @ObservedObject var session: WorkoutController
     @ObservedObject var store: WorkoutStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @State private var today = Date.now
     private let accent = Color.volt
     @State private var instructions = false
     @State private var confirmDiscard = false
@@ -64,7 +66,7 @@ private struct WatchHome: View {
             case .training, .paused, .review:
                 if let context = session.context, session.canReview {
                     let progress = context.progress(current: session.count)
-                    let day = Calendar.current.isDateInToday(context.startedAt) ? "今日" : "开练日"
+                    let day = Calendar.current.isDate(context.startedAt, inSameDayAs: today) ? "今日" : "开练日"
                     if session.stage == .review { review(progress, day: day) }
                     else { training(progress, day: day) }
                 } else {
@@ -85,6 +87,8 @@ private struct WatchHome: View {
         .background(Color.canvas.ignoresSafeArea())
         .multilineTextAlignment(.center)
         .animation(reduceMotion ? nil : .snappy, value: session.stage)
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in today = .now }
+        .onChange(of: phase) { _, phase in if phase == .active { today = .now } }
         .onChange(of: store.canTrain) { _, allowed in
             if !allowed { instructions = false }
         }
@@ -117,9 +121,14 @@ private struct WatchHome: View {
     }
 
     private var home: some View {
-        ScrollView {
-            VStack(spacing: 12) {
+        let delivery = store.archive.deliveryCounts(for: store.ownership)
+        return ScrollView {
+            VStack(spacing: 8) {
                 todayScore
+                if delivery.pending > 0 || delivery.received > 0 {
+                    Text(delivery.pending > 0 ? "已存手表 · \(delivery.pending) 场待传手机" : "手机已收 · \(delivery.received) 场")
+                        .font(.caption2).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.75)
+                }
                 VStack(spacing: 8) {
                     if session.hasProfile {
                         startButton
@@ -149,11 +158,11 @@ private struct WatchHome: View {
     }
 
     private var startButton: some View {
-        primary(store.dailyProgress().goalReached ? "继续深蹲" : "开始深蹲", action: session.start)
+        primary(store.dailyProgress(on: today).goalReached ? "继续深蹲" : "开始深蹲", action: session.start)
     }
 
     private var todayScore: some View {
-        let progress = store.dailyProgress()
+        let progress = store.dailyProgress(on: today)
         let count = progress.total
         let goal = progress.goal.total
         return VStack(spacing: 8) {
@@ -163,7 +172,7 @@ private struct WatchHome: View {
                 Text(progress.goalReached ? "\(progress.completedSets) / \(progress.goal.sets) 组" : "目标 \(goal)")
                     .font(.caption2).foregroundStyle(Color.muted)
             }.lineLimit(1).minimumScaleFactor(0.65)
-            ResultNumber(String(format: "%03ld", count)).frame(height: 58)
+            ResultNumber(String(format: "%03ld", count)).frame(height: 48)
             GeometryReader { proxy in
                 Color.ink.frame(width: proxy.size.width * min(1, CGFloat(count) / CGFloat(goal)))
             }.frame(height: 3).background(Color.line)

@@ -55,7 +55,7 @@ struct DailySummary: View {
                             let records = days[date] ?? []
                             Button { openDay(date) } label: {
                                 RecordRow(rank: i + 1, title: date.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).month().day()),
-                                          subtitle: "\(records.count) 条记录 · \(records.reduce(0) { $0 + $1.duration }.clockText)",
+                                          subtitle: "\(records.count) 场 · \(records.reduce(0) { $0 + $1.duration }.clockText)",
                                           count: records.reduce(0) { $0 + $1.count })
                             }
                         }
@@ -102,7 +102,7 @@ struct DailySummary: View {
         let duration = sessions.reduce(0) { $0 + $1.duration }
         let goal = store.dailyGoal
         let progress = DailyProgress(goal: goal, saved: total)
-        let summary = period == .day ? "\(progress.completedSets) / \(goal.sets) 组" : "\(sessions.count) 条记录"
+        let summary = period == .day ? "\(sessions.count) 场 · \(progress.completedSets) / \(goal.sets) 组" : "\(sessions.count) 场"
         let difference = total - goal.total
         let status = difference == 0 ? "今日目标完成" : difference > 0 ? "超出目标 \(difference) 次" : "还差 \(-difference) 次"
         return VStack(alignment: .leading, spacing: 16) {
@@ -116,8 +116,8 @@ struct DailySummary: View {
             HStack(spacing: 12) {
                 RepGrid(count: total, scale: period == .day ? goal.total : max(total, 1), onPaper: true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("\(summary) · \(duration.clockText)").font(.headline)
-                    Text(period == .day ? status : "训练 \(days) 天").font(.footnote)
+                    Text(summary).font(.headline)
+                    Text("\(period == .day ? status : "训练 \(days) 天") · \(duration.clockText)").font(.footnote)
                 }
                 Spacer(minLength: 0)
                 Button(action: editGoal) {
@@ -136,7 +136,7 @@ struct DailySummary: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Subhead(title: "从手表开始第一组", code: "WATCH")
+            Subhead(title: "从手表开始第一场训练", code: "WATCH")
             Note(store.status.installed ? "打开手表上的「蹲蹲」，完成校准后开始训练。保存后，记录会同步到这里。" : "在配对的 Apple Watch 上安装「蹲蹲」，做 3 次校准，就能开始计数。")
             Button(store.status.installed ? "查看计数指南" : "查看安装指南", action: guide)
                 .buttonStyle(PillStyle()).padding(.top, 8)
