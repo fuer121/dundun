@@ -18,14 +18,6 @@ struct Authorization: Encodable {
 
 private struct Empty: Codable {}
 private struct SessionInfo: Decodable { let profile: MemberProfile }
-private struct Backup: Codable {
-    var profile: MemberProfile? = nil
-    let goal: Int
-    let goalSets: Int?
-    let repsPerSet: Int?
-    let workouts: [Workout]
-    var changed: Bool? = nil
-}
 
 enum AccountError: Error { case expired, unavailable, rejected, storage, limited, invalidCode, profileRequired, conflict }
 
@@ -226,32 +218,12 @@ extension WorkoutStore {
                     try await refreshMember(for: session)
                     guard login == session, !busy else { return }
                 }
-                let local = accounts.active
-                guard accounts.hasCompletedProfile else { return }
-                let batch = local.workouts.lazy.filter { !local.uploaded.contains($0.id) }.prefix(500)
-                let target = local.dailyGoal
-                let body = Backup(goal: target.total, goalSets: target.sets, repsPerSet: target.repsPerSet,
-                                  workouts: Array(batch), changed: local.changed)
-                let result: Backup = try await AccountAPI.post("sync", body, session)
+                guard let backup = WorkoutBackup(accounts: accounts, owner: session.id) else { return }
+                let result: WorkoutBackup.Payload = try await AccountAPI.post("sync", backup.request, session)
                 guard login == session, !busy else { return }
-                guard result.workouts.allSatisfy(\.isValid),
-                      let restored = DailyGoal.restore(total: result.goal, sets: result.goalSets,
-                                                       repsPerSet: result.repsPerSet) else { throw AccountError.rejected }
-                var next = accounts
-                var profile = next.active
-                if let member = result.profile, member.revision > (profile.member?.revision ?? -1) {
-                    profile.member = member
-                }
-                profile.merge(result.workouts)
-                profile.uploaded = Set(result.workouts.map(\.id))
-                if profile.dailyGoal == target && profile.changed == local.changed {
-                    // Older servers only echo a total. Don't erase a custom split with that same total.
-                    if result.goalSets != nil || result.goal != target.total { profile.dailyGoal = restored }
-                    profile.changed = false
-                }
-                next.active = profile
+                guard let next = backup.applying(result, to: accounts) else { throw AccountError.rejected }
                 guard commit(next) else { throw AccountError.storage }
-                needsSync = needsSync || profile.workouts.contains { !profile.uploaded.contains($0.id) }
+                needsSync = needsSync || next.active.pendingBackupCount > 0
                 backupMessage = nil
             } catch {
                 guard login == session, !busy else { return }
