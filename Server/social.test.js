@@ -75,16 +75,22 @@ test('private remarks and automatic rankings respect friendship, calendar bounda
   assert.equal((await act(b,'list')).board.length,1)
 })
 
-test('two offline sessions replayed after reconnect score only once in each competition', async t=>{
-  let now=Date.UTC(2026,11,28)
-  const {a,b,c,act,sync,connect}=await setup(t,()=>now)
+async function startBothCompetitions({a,b,c,act,connect}) {
   const link=await connect(a,b)
   const links=[link,await connect(a,c)]
   const invite=(await act(a,'invite',{link})).people.find(p=>p.link===link).challenge
   await act(b,'join',{link,round:invite.round})
   const [race]=(await act(a,'createRace',{links})).races
   await act(b,'joinRace',{round:race.round})
-  await act(a,'startRace',{round:race.round})
+  const [game]=(await act(a,'startRace',{round:race.round})).races
+  return {link,game}
+}
+
+test('two offline sessions replayed after reconnect score only once in each competition', async t=>{
+  let now=Date.UTC(2026,11,28)
+  const clients=await setup(t,()=>now)
+  const {a,act,sync}=clients
+  const {link}=await startBothCompetitions(clients)
   const sessions=[workout(now,10),workout(now+60000,10)]
   now+=120000
   await sync(a,...sessions)
@@ -95,6 +101,33 @@ test('two offline sessions replayed after reconnect score only once in each comp
   assert.equal(duel.mine,20)
   assert.equal(duel.myDays[0],20)
   assert.equal(races[0].members.find(m=>m.mine).score,20)
+})
+
+test('incremental sync rolls back conflicts and backs up late sessions without changing final scores',async t=>{
+  let now=Date.UTC(2026,11,28)
+  const clients=await setup(t,()=>now)
+  const {a,act,post}=clients
+  const {link,game}=await startBothCompetitions(clients)
+  const sessions=[workout(now,10),workout(now+60000,10)]
+  const delta=(cursor,workouts,status)=>post(a,'sync',{syncVersion:2,goal:60,cursor,workouts},status)
+  now=game.deadline*1000-1
+  const {nextCursor}=await delta(null,sessions)
+  const conflict={...sessions[0],count:99}
+  await delta(nextCursor,[workout(now,50),conflict],409)
+  const replay=await delta(nextCursor,sessions.toReversed())
+  assert.deepEqual(replay.changes,[])
+  assert.deepEqual(replay.confirmedIDs,sessions.toReversed().map(w=>w.id.toUpperCase()))
+  now++
+  const late=workout(now-60000,80)
+  const final=await delta(nextCursor,[late,...sessions])
+  assert.deepEqual(final.changes,[{...late,id:late.id.toUpperCase()}])
+  const {people,races}=await act(a,'list')
+  const friend=people.find(p=>p.link===link)
+  assert.equal(friend.challenge.mine,20)
+  assert.equal(friend.challenge.myDays[0],20)
+  assert.equal(races[0].state,'finished')
+  assert.equal(races[0].members.find(m=>m.mine).score,20)
+  assert.equal(friend.history.wins,2)
 })
 
 test('four players can join, score and settle on the same clock',async t=>{
