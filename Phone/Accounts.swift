@@ -63,7 +63,8 @@ enum AccountAPI {
               (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
         return (try? JSONDecoder().decode(Status.self, from: data))?.smsEnabled == true
     }
-    static func post<T: Decodable>(_ path: String, _ body: some Encodable, _ login: LoginSession? = nil) async throws -> T {
+    static func post<T: Decodable>(_ path: String, _ body: some Encodable, _ login: LoginSession? = nil,
+                                   endpoint: URL? = AccountAPI.endpoint) async throws -> T {
         guard let endpoint else { throw AccountError.unavailable }
         var request = URLRequest(url: endpoint.appending(path: path), timeoutInterval: 25)
         request.httpMethod = "POST"
@@ -71,9 +72,11 @@ enum AccountAPI {
         if let login { request.setValue("Bearer " + login.token, forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONEncoder().encode(body)
         var (data, response) = try await URLSession.shared.data(for: request)
-        // Older backup services still require the legacy companion key.
+        // Some older backup services accept only the original fields and require companion.
         if (response as? HTTPURLResponse)?.statusCode == 400, path == "sync",
            let encoded = request.httpBody, var fields = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] {
+            fields.removeValue(forKey: "syncVersion")
+            fields.removeValue(forKey: "cursor")
             fields["companion"] = "momo"
             request.httpBody = try JSONSerialization.data(withJSONObject: fields)
             (data, response) = try await URLSession.shared.data(for: request)
@@ -81,6 +84,7 @@ enum AccountAPI {
         let status = (response as? HTTPURLResponse)?.statusCode
         if status == 401 { throw AccountError.expired }
         if status == 409 { throw AccountError.conflict }
+        if status == 410, path == "sync" { throw WorkoutBackup.Failure.expiredCursor }
         if status == 429 { throw AccountError.limited }
         if status == 403 {
             if path == "friends" || path == "sync" { throw AccountError.profileRequired }
@@ -91,6 +95,7 @@ enum AccountAPI {
     }
 }
 
+#if os(iOS)
 extension WorkoutStore {
     func saveMember(_ draft: MemberProfile, for session: LoginSession) async throws {
         guard login == session, sessionVerified, accounts.active.member?.number == draft.number else { throw AccountError.expired }
@@ -218,12 +223,13 @@ extension WorkoutStore {
                     try await refreshMember(for: session)
                     guard login == session, !busy else { return }
                 }
-                guard let backup = WorkoutBackup(accounts: accounts, owner: session.id) else { return }
-                let result: WorkoutBackup.Payload = try await AccountAPI.post("sync", backup.request, session)
+                try await WorkoutBackup.synchronize(
+                    owner: session.id, incremental: !CommandLine.arguments.contains("-fullWorkoutSync"),
+                    snapshot: { self.login == session && !self.busy ? self.accounts : nil },
+                    send: { try await AccountAPI.post("sync", $0, session) },
+                    commit: commit
+                )
                 guard login == session, !busy else { return }
-                guard let next = backup.applying(result, to: accounts) else { throw AccountError.rejected }
-                guard commit(next) else { throw AccountError.storage }
-                needsSync = needsSync || next.active.pendingBackupCount > 0
                 backupMessage = nil
             } catch {
                 guard login == session, !busy else { return }
@@ -232,9 +238,13 @@ extension WorkoutStore {
                     backupMessage = "请先保存昵称，再重新同步。"
                     try? await refreshMember(for: session)
                 }
+                else if case AccountError.conflict = error {
+                    backupMessage = "本机与云端的训练记录不一致，已保留本机记录，等待核对。"
+                }
                 else if !sessionVerified { accountMessage = "请检查网络连接后重试。" }
                 else { backupMessage = "本次同步未完成，请稍后重试。" }
             }
         }
     }
 }
+#endif

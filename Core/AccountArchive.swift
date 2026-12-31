@@ -121,7 +121,7 @@ struct DailyGoal: Equatable {
     }
 }
 
-struct TrainingProfile: Codable {
+struct TrainingProfile: Codable, Equatable {
     var member: MemberProfile?
     var workouts: [Workout] = []
     // Only on the phone, never in history or a sync batch until explicitly confirmed.
@@ -132,6 +132,8 @@ struct TrainingProfile: Codable {
     private(set) var repsPerSet: Int?
     var changed = false
     var uploaded: Set<UUID> = []
+    // Absent in older archives. A page position belongs to this account, not to a login or device pair.
+    var syncCursor: String?
 
     var pendingBackupCount: Int {
         workouts.reduce(0) { $0 + (uploaded.contains($1.id) ? 0 : 1) }
