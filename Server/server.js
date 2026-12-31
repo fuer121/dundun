@@ -4,6 +4,7 @@ import { randomUUID, randomBytes, randomInt, createHash } from 'node:crypto'
 import { identify, productionConfig, associationConfig } from './providers.js'
 import { phoneAuth, smsConfig } from './sms.js'
 import { friends } from './friends.js'
+import { workoutFeed } from './workoutFeed.js'
 
 const hash = token => createHash('sha256').update(token).digest('hex')
 const lifetime = 30 * 86400000
@@ -47,6 +48,11 @@ function workout(w) {
   return {id:w.id.toUpperCase(), startedAt, duration, count, detected, confidence}
 }
 
+function sameWorkout(a,b) {
+  return a.startedAt === b.startedAt && a.duration === b.duration && a.count === b.count &&
+    a.detected === b.detected && (a.confidence ?? null) === (b.confidence ?? null)
+}
+
 export function service(file, verify = identify, association, sms = null, challengeClock = Date.now) {
   const db = new DatabaseSync(file)
   const phones = sms && phoneAuth(db,sms)
@@ -59,6 +65,8 @@ export function service(file, verify = identify, association, sms = null, challe
       nickname TEXT NOT NULL, avatar TEXT NOT NULL DEFAULT 'momo', revision INTEGER NOT NULL DEFAULT 0);`)
   const sql = query => db.prepare(query)
   const social = friends(db, challengeClock)
+  const feed = workoutFeed(db)
+  const existing = sql('SELECT data FROM workouts WHERE user=? AND id=?')
   function profile(id) {
     const read = sql('SELECT number,nickname,avatar,revision FROM profiles WHERE user=?')
     let row = read.get(id)
@@ -136,6 +144,8 @@ export function service(file, verify = identify, association, sms = null, challe
     } else if (path === '/session' || path === '/sync') {
       sql('UPDATE sessions SET expires=? WHERE token=?').run(Date.now()+lifetime,key)
       if (path === '/session') return {profile:profile(id)}
+      const incremental = body.syncVersion === 2
+      check(incremental || (body.syncVersion === undefined && body.cursor === undefined))
       check(Array.isArray(body.workouts) && body.workouts.length <= 500)
       const rows = body.workouts.map(workout)
       const {goal, goalSets, repsPerSet} = body
@@ -150,20 +160,28 @@ export function service(file, verify = identify, association, sms = null, challe
       // Older clients send only a total. Keep an existing split when that total has not changed.
       const keep = saved && (body.changed !== true || (legacy && saved.goal === goal))
       const prefs = keep ? {goal:saved.goal,goalSets:saved.goalSets,repsPerSet:saved.repsPerSet} : {goal,goalSets,repsPerSet}
+      const after = feed.position(id,body.cursor)
+      check(after !== undefined,410)
       db.exec('BEGIN')
       try {
         const add = sql('INSERT INTO workouts VALUES(?,?,?) ON CONFLICT(user,id) DO NOTHING')
         for (const row of rows) {
           if (add.run(id,row.id,JSON.stringify(row)).changes) social.record(id,row)
+          else if (incremental) check(sameWorkout(JSON.parse(existing.get(id,row.id).data),row),409)
         }
         sql('UPDATE users SET prefs=? WHERE id=?').run(JSON.stringify(prefs),id)
         db.exec('COMMIT')
       } catch (error) { db.exec('ROLLBACK'); throw error }
       // Legacy clients reject the entire workout backup if the target isn't on their five-rep scale.
-      const response = legacy && !legacyGoal(prefs.goal) ? {goal} : {...prefs}
+      const response = !incremental && legacy && !legacyGoal(prefs.goal) ? {goal} : {...prefs}
       // Pre-redesign builds require this key to decode any records. Never save it.
       if ('companion' in body) response.companion = 'momo'
-      return {...response, profile:profile(id), workouts:sql('SELECT data FROM workouts WHERE user=?').all(id).map(r=>JSON.parse(r.data))}
+      response.profile = profile(id)
+      if (incremental) {
+        const confirmedIDs = [...new Set(rows.map(row=>row.id))]
+        return {...response, syncVersion:2, confirmedIDs, ...feed.read(id,after,body.cursor)}
+      }
+      return {...response, workouts:sql('SELECT data FROM workouts WHERE user=?').all(id).map(r=>JSON.parse(r.data))}
     } else check(false,404)
     return {}
   }
