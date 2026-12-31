@@ -8,6 +8,30 @@ struct WorkoutArchive: Codable {
     // Watch-only metadata; older records still use the phone's timeline.
     var identities: [UUID: Ownership.Change]?
 
+    /// Only publish a new snapshot after the workout, identity and pending ID are durable together.
+    func saveForDelivery(_ workout: Workout, identity: Ownership.Change, commit: (Self) -> Bool) -> Bool {
+        guard workout.isValid, !identity.owner.isEmpty, identity.owner != "deleted",
+              identity.start <= workout.startedAt else { return false }
+        if let existing = workouts.first(where: { $0.id == workout.id }) {
+            return existing == workout && identities?[workout.id] == identity
+        }
+        var next = self
+        if next.identities == nil { next.identities = [:] }
+        next.identities?[workout.id] = identity
+        next.workouts.append(workout)
+        next.workouts.sort { $0.startedAt > $1.startedAt }
+        next.pending.insert(workout.id)
+        return commit(next)
+    }
+
+    @discardableResult
+    func acknowledge(_ id: UUID, commit: (Self) -> Bool) -> Bool {
+        guard pending.contains(id) else { return true }
+        var next = self
+        next.pending.remove(id)
+        return commit(next)
+    }
+
     private func belongsToActiveAccount(_ workout: Workout, _ ownership: Ownership) -> Bool {
         if let identity = identities?[workout.id] { return identity.owner == ownership.active }
         return ownership.owner(at: workout.startedAt) == ownership.active
@@ -209,33 +233,33 @@ struct AccountArchive: Codable {
         ownership.select("")
     }
 
-    mutating func receive(_ workout: Workout, identity: Ownership.Change? = nil) -> Bool {
+    mutating func receive(_ workout: Workout, identity: Ownership.Change? = nil) -> WorkoutReception {
+        guard workout.isValid else { return .invalid }
         let id = ownership.owner(at: workout.startedAt)
         if let identity {
-            guard !identity.owner.isEmpty, identity.owner != "deleted", identity.start <= workout.startedAt else { return false }
+            guard !identity.owner.isEmpty, identity.owner != "deleted", identity.start <= workout.startedAt else { return .invalid }
             // Deletion replaces the original login interval even when the watch
             // started offline after another account had already signed in.
-            if ownership.changes.contains(.init(start: identity.start, owner: "deleted")) { return true }
+            if ownership.changes.contains(.init(start: identity.start, owner: "deleted")) { return .deleted }
         } else if id == "deleted" {
-            return true
+            return .deleted
         }
-        for profile in profiles.values {
+        for (owner, profile) in profiles {
             if let existing = profile.workouts.first(where: { $0.id == workout.id })
                 ?? profile.awaitingReview?.first(where: { $0.id == workout.id }) {
-                return existing == workout
+                return existing == workout && owner == (identity?.owner ?? id) ? .duplicate : .conflict
             }
         }
-        guard workout.isValid else { return false }
         if let identity, identity.owner != id {
             // Never create a guest record or credit the new account on disagreement.
             // With no local profile, keep the watch copy pending until sign-in.
-            guard var profile = profiles[identity.owner] else { return false }
+            guard var profile = profiles[identity.owner] else { return .missingProfile }
             profile.awaitingReview = (profile.awaitingReview ?? []) + [workout]
             profiles[identity.owner] = profile
-            return true
+            return .awaitingReview
         }
         profiles[id, default: TrainingProfile()].merge([workout])
-        return true
+        return .recorded(owner: id)
     }
 
     mutating func confirmWorkout(_ id: UUID) -> Bool {

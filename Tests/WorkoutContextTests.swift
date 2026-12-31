@@ -26,7 +26,7 @@ final class WorkoutContextTests: XCTestCase {
         phone.ownership.select("B", at: noon.addingTimeInterval(-600))
         let previous = Workout(id: UUID(), startedAt: noon.addingTimeInterval(-500), duration: 80,
                                count: 40, detected: 40, confidence: nil)
-        XCTAssertTrue(phone.receive(previous))
+        XCTAssertEqual(phone.receive(previous), .recorded(owner: "B"))
         phone.ownership.select("A", at: noon.addingTimeInterval(-60))
         let watch = WorkoutArchive(workouts: [previous])
         let session = try XCTUnwrap(WorkoutContext(startedAt: noon, ownership: phone.ownership,
@@ -36,7 +36,7 @@ final class WorkoutContextTests: XCTestCase {
         XCTAssertFalse(session.canReview(ownership: phone.ownership, canTrain: true))
         let progress = session.progress(current: 20)
         let record = session.record(count: 20, detected: 20, confidence: nil, duration: 60)
-        XCTAssertTrue(phone.receive(record, identity: session.identity))
+        XCTAssertEqual(phone.receive(record, identity: session.identity), .recorded(owner: "A"))
         XCTAssertEqual(phone.profiles["A"]?.workouts, [record])
         XCTAssertEqual(phone.active.workouts, [previous])
         XCTAssertEqual(progress.total, 20)
@@ -63,7 +63,7 @@ final class WorkoutContextTests: XCTestCase {
         let corrected = session.record(count: 20, detected: 19, confidence: 0.9, duration: 60)
         XCTAssertEqual(draft.id, corrected.id)
         XCTAssertEqual(corrected.startedAt, noon)
-        XCTAssertTrue(phone.receive(corrected, identity: session.identity))
+        XCTAssertEqual(phone.receive(corrected, identity: session.identity), .recorded(owner: "A"))
         XCTAssertEqual(phone.active.workouts, [corrected])
     }
 
@@ -81,8 +81,8 @@ final class WorkoutContextTests: XCTestCase {
         var watch = try JSONDecoder().decode(WorkoutArchive.self, from: JSONEncoder().encode(saved))
         let identity = try XCTUnwrap(watch.identities?[record.id])
         XCTAssertEqual(watch.dailyProgress(on: noon, ownership: phone.ownership, goal: .standard).total, 0)
-        for _ in 0..<2 {
-            XCTAssertTrue(phone.receive(record, identity: identity))
+        for expected in [WorkoutReception.awaitingReview, .duplicate] {
+            XCTAssertEqual(phone.receive(record, identity: identity), expected)
             phone = try JSONDecoder().decode(AccountArchive.self, from: JSONEncoder().encode(phone))
         }
         XCTAssertNil(phone.active.awaitingReview)
@@ -95,7 +95,7 @@ final class WorkoutContextTests: XCTestCase {
         phone.ownership.select("A", at: noon.addingTimeInterval(120))
         XCTAssertEqual(phone.active.awaitingReview, [record])
         let conflict = session.record(count: 21, detected: 19, confidence: nil, duration: 60)
-        XCTAssertFalse(phone.receive(conflict, identity: identity))
+        XCTAssertEqual(phone.receive(conflict, identity: identity), .conflict)
         XCTAssertEqual(watch.deliveryCounts(for: phone.watchOwnership).review, 1)
         let next = try XCTUnwrap(WorkoutContext(startedAt: noon.addingTimeInterval(180),
                                                 ownership: phone.watchOwnership, goal: .standard, archive: watch))
@@ -103,8 +103,8 @@ final class WorkoutContextTests: XCTestCase {
         XCTAssertFalse(next.progress(current: 40).goalReached)
         XCTAssertTrue(phone.confirmWorkout(record.id))
         XCTAssertFalse(phone.confirmWorkout(record.id))
-        XCTAssertTrue(phone.receive(record, identity: identity))
-        XCTAssertFalse(phone.receive(conflict, identity: identity))
+        XCTAssertEqual(phone.receive(record, identity: identity), .duplicate)
+        XCTAssertEqual(phone.receive(conflict, identity: identity), .conflict)
         XCTAssertNil(phone.active.awaitingReview)
         XCTAssertEqual(phone.active.workouts, [record])
         phone = try JSONDecoder().decode(AccountArchive.self, from: JSONEncoder().encode(phone))
@@ -117,7 +117,7 @@ final class WorkoutContextTests: XCTestCase {
         XCTAssertEqual(watch.dailyProgress(on: noon, ownership: phone.watchOwnership, goal: .standard).total, 0)
         phone.ownership.select("A", at: noon.addingTimeInterval(300))
         phone.removeActive()
-        XCTAssertTrue(phone.receive(record, identity: identity))
+        XCTAssertEqual(phone.receive(record, identity: identity), .deleted)
         XCTAssertNil(phone.profiles["A"])
         XCTAssertTrue(phone.profiles["B"]!.workouts.isEmpty)
     }
@@ -128,13 +128,13 @@ final class WorkoutContextTests: XCTestCase {
         let identity = try XCTUnwrap(phone.ownership.changes.last)
         phone.ownership.select("", at: noon.addingTimeInterval(-60))
         let record = Workout(id: UUID(), startedAt: noon, duration: 40, count: 10, detected: 10, confidence: nil)
-        XCTAssertFalse(phone.receive(record, identity: identity)) // No local A profile: keep pending on watch.
+        XCTAssertEqual(phone.receive(record, identity: identity), .missingProfile)
         phone.profiles["A"] = TrainingProfile()
-        XCTAssertTrue(phone.receive(record, identity: identity))
+        XCTAssertEqual(phone.receive(record, identity: identity), .awaitingReview)
         XCTAssertTrue(phone.active.workouts.isEmpty)
         phone.ownership.select("B", at: noon.addingTimeInterval(60))
         phone.importGuest()
-        XCTAssertTrue(phone.receive(record, identity: identity))
+        XCTAssertEqual(phone.receive(record, identity: identity), .duplicate)
         XCTAssertTrue(phone.active.workouts.isEmpty)
         XCTAssertEqual(phone.profiles["A"]?.awaitingReview, [record])
     }
