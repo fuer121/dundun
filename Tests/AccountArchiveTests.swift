@@ -2,6 +2,65 @@ import XCTest
 @testable import SquatCore
 
 final class AccountArchiveTests: XCTestCase {
+    func testPhoneReceiptIsNotCloudBackupAndCountsAreAccountScoped() throws {
+        let legacy = Data("""
+        {"workouts":[{"id":"01234567-89AB-CDEF-0123-456789ABCDEF","startedAt":1234,"duration":30,"count":20,"detected":20}],
+         "pending":["01234567-89AB-CDEF-0123-456789ABCDEF"]}
+        """.utf8)
+        var watch = try JSONDecoder().decode(WorkoutArchive.self, from: legacy)
+        let workout = try XCTUnwrap(watch.workouts.first)
+        var phone = AccountArchive()
+        phone.ownership.select("A", at: workout.startedAt)
+        XCTAssertEqual(watch.deliveryCounts(for: phone.ownership).pending, 1)
+        XCTAssertTrue(phone.receive(workout))
+        watch.pending.remove(workout.id)
+        XCTAssertEqual(watch.deliveryCounts(for: phone.ownership).received, 1)
+        XCTAssertEqual(phone.active.pendingBackupCount, 1)
+        phone.ownership.select("B", at: workout.startedAt.addingTimeInterval(60))
+        XCTAssertEqual(watch.deliveryCounts(for: phone.ownership).received, 0)
+        XCTAssertEqual(phone.active.pendingBackupCount, 0)
+        phone.ownership.select("A", at: workout.startedAt.addingTimeInterval(90))
+        phone.active.uploaded.insert(workout.id)
+        XCTAssertEqual(phone.active.pendingBackupCount, 0)
+        XCTAssertTrue(phone.receive(workout))
+        XCTAssertEqual(phone.active.pendingBackupCount, 0)
+    }
+
+    func testTwoOfflineSessionsSurviveRestartAndLostReceipts() throws {
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        var phone = AccountArchive()
+        phone.ownership.select("A", at: start)
+        let identity = try XCTUnwrap(phone.ownership.changes.last)
+        let sessions = [0, 120].map { offset in
+            Workout(id: UUID(), startedAt: start.addingTimeInterval(Double(offset)),
+                    duration: 30, count: 10, detected: 9, confidence: nil)
+        }
+        let watch = WorkoutArchive(workouts: sessions, pending: Set(sessions.map(\.id)),
+                                   identities: Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, identity) }))
+        let restored = try JSONDecoder().decode(WorkoutArchive.self, from: JSONEncoder().encode(watch))
+        XCTAssertEqual(restored.pending, watch.pending)
+        XCTAssertEqual(restored.identities, watch.identities)
+        for _ in 0..<2 {
+            for workout in restored.workouts where restored.pending.contains(workout.id) {
+                XCTAssertTrue(phone.receive(workout, identity: restored.identities?[workout.id]))
+            }
+            phone = try JSONDecoder().decode(AccountArchive.self, from: JSONEncoder().encode(phone))
+        }
+        let saved = phone.active.workouts
+        XCTAssertEqual(Set(saved.map(\.id)), watch.pending)
+        XCTAssertEqual(saved.count, 2)
+        let progress = DailyProgress(goal: phone.active.dailyGoal, saved: saved.reduce(0) { $0 + $1.count })
+        XCTAssertEqual(progress.total, 20)
+        XCTAssertEqual(progress.completedSets, 1)
+        phone.removeActive()
+        for workout in restored.workouts {
+            XCTAssertTrue(phone.receive(workout, identity: identity))
+            XCTAssertTrue(phone.receive(workout)) // An older watch can still replay the original payload.
+        }
+        XCTAssertNil(phone.profiles["A"])
+        XCTAssertTrue(phone.active.workouts.isEmpty)
+    }
+
     func testProfileGateRejectsEmptyAndLegacyGeneratedNames() throws {
         let legacy = Data(#"{"number":"123456789","nickname":"蹲友6789","revision":0}"#.utf8)
         var member = try JSONDecoder().decode(MemberProfile.self, from: legacy)

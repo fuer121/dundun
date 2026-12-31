@@ -30,7 +30,7 @@ struct TrainingCalendar: View {
                         Text(selected, format: .dateTime.month().day()).font(.heading(20))
                         Spacer()
                         if !sessions.isEmpty {
-                            Text("\(sessions.count) 条记录 · \(sessions.reduce(0) { $0 + $1.duration }.clockText)")
+                            Text("\(sessions.count) 场 · \(sessions.reduce(0) { $0 + $1.duration }.clockText)")
                                 .font(.subheadline.bold()).foregroundStyle(Color.muted)
                         }
                     }

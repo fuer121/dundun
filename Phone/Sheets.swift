@@ -115,6 +115,7 @@ struct GoalSheet: View {
                     adjustment("每日组数", value: $draft.sets, unit: "组", range: DailyGoal.setRange)
                     Rule()
                     adjustment("每组次数", value: $draft.repsPerSet, unit: "次", range: DailyGoal.repRange)
+                    Note("手表收到新目标后，从下一场训练开始使用。训练中的目标不变。")
                 }
                 Button("保存", action: save).buttonStyle(PillStyle(fill: .volt))
             }.padding(Spacing.page)
@@ -189,7 +190,8 @@ private struct GuideContent: View {
             GuideStep(1, "在手表上打开「蹲蹲」", "点「首次校准」，允许使用运动数据和体能训练会话，放下手腕也能计数。")
             GuideStep(2, "站稳，双手贴近胸前", "双脚与肩同宽，臀部向后坐，膝盖朝向脚尖。脚跟着地，避免挥臂。")
             GuideStep(3, "做 3 次深蹲", "每次起身后稍停。手表学习动作幅度和节奏，无法判断膝盖和背部姿势。校准不计入训练。")
-            GuideStep(4, "开始训练，结束后核对", "每计一次，手表会轻触提醒。结束后可用加减按钮修正次数，保存后自动同步，离线也可保存。")
+            GuideStep(4, "开始训练，结束后核对", "每计一次，手表会轻触提醒。结束后可用加减按钮修正次数。每保存一次算一场，同一天的次数可以跨场凑成一组。")
+            GuideStep(5, "查看保存状态", "离线时先存手表，重连后自动传到手机。手表显示「手机已收」后，可在手机训练详情查看云端备份状态。")
         }
     }
 }
@@ -217,6 +219,7 @@ private struct GuideStep: View {
 
 struct SessionDetail: View {
     let workout: Workout
+    @EnvironmentObject private var store: WorkoutStore
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.group) {
@@ -229,6 +232,9 @@ struct SessionDetail: View {
                     let change = workout.count - workout.detected
                     Text(change == 0 ? "保留了手表识别的次数。" : "手动\(change < 0 ? "减去" : "增加")了 \(abs(change)) 次。")
                         .font(.heading(20)).padding(.top, 8)
+                    let backedUp = store.accounts.active.uploaded.contains(workout.id)
+                    Text(backedUp ? "已存手机 · 云端已备份" : "已存手机 · 待备份")
+                        .font(.subheadline).foregroundStyle(Color.muted)
                 }
                 VStack(spacing: 12) {
                     HStack { CodeLabel("SESSION / DATA"); Spacer(); Text("训练数据").font(.caption.bold()) }
@@ -253,6 +259,7 @@ struct SessionDetail: View {
                     Rule(color: .black, width: 1)
                     Serial(value: workout.id.uuidString)
                 }.padding(16).foregroundStyle(Color.canvas).background(Color.stock)
+                Note("备份不代表已计分。比赛成绩以竞赛页为准。")
                 if workout.confidence != nil {
                     Note("一致性反映手腕动作与校准时的接近程度，不代表计数准确率或姿势评分。")
                 }

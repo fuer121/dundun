@@ -55,6 +55,38 @@ struct DailyProgress: Equatable {
     }
 }
 
+/// Only the confirmed count can change after a session starts. Settings received
+/// while paused or reviewing apply to the next session.
+struct WorkoutContext {
+    let id: UUID
+    let startedAt: Date
+    let identity: Ownership.Change
+    private let initial: DailyProgress
+
+    init?(id: UUID = UUID(), startedAt: Date, ownership: Ownership, goal: DailyGoal,
+          archive: WorkoutArchive, calendar: Calendar = .current) {
+        guard let identity = ownership.changes.last, identity.start <= startedAt,
+              !identity.owner.isEmpty, identity.owner != "deleted" else { return nil }
+        self.id = id
+        self.startedAt = startedAt
+        self.identity = identity
+        initial = archive.dailyProgress(on: startedAt, ownership: ownership, goal: goal, calendar: calendar)
+    }
+
+    func canReview(ownership: Ownership, canTrain: Bool) -> Bool {
+        canTrain && ownership.active == identity.owner
+    }
+
+    func progress(current: Int) -> DailyProgress {
+        DailyProgress(goal: initial.goal, saved: initial.saved, current: current)
+    }
+
+    func record(count: Int, detected: Int, confidence: Double?, duration: TimeInterval) -> Workout {
+        Workout(id: id, startedAt: startedAt, duration: duration, count: count,
+                detected: detected, confidence: confidence)
+    }
+}
+
 struct TrainingHistory {
     let calendar: Calendar
     private let byDay: [Date: [Workout]]

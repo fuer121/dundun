@@ -139,6 +139,12 @@ extension WorkoutStore {
         if commit(next) { syncAccount() }
     }
 
+    func confirmWorkout(_ id: UUID) {
+        guard sessionVerified, login?.id == accounts.ownership.active else { return }
+        var next = accounts
+        if next.confirmWorkout(id), commit(next) { syncAccount() }
+    }
+
     func authorize(_ proof: Authorization, deleting: Bool) async {
         guard loaded, !busy, deleting == (login != nil) else { return }
         busy = true
@@ -158,7 +164,7 @@ extension WorkoutStore {
                 guard commit(next) else { try SessionVault.save(nil); return }
                 sessionVerified = false
                 login = session
-                syncStatus = "等待备份"
+                backupMessage = nil
             }
         } catch AccountError.expired { expire() }
         catch AccountError.invalidCode where proof.provider == "phone" { accountMessage = "验证码错误或已失效，请核对后重试。" }
@@ -246,16 +252,16 @@ extension WorkoutStore {
                 next.active = profile
                 guard commit(next) else { throw AccountError.storage }
                 needsSync = needsSync || profile.workouts.contains { !profile.uploaded.contains($0.id) }
-                syncStatus = "已备份 · \(profile.uploaded.count) 组"
+                backupMessage = nil
             } catch {
                 guard login == session, !busy else { return }
                 if case AccountError.expired = error { expire() }
                 else if case AccountError.profileRequired = error {
-                    syncStatus = "请先保存昵称，再重新同步。"
+                    backupMessage = "请先保存昵称，再重新同步。"
                     try? await refreshMember(for: session)
                 }
                 else if !sessionVerified { accountMessage = "请检查网络连接后重试。" }
-                else { syncStatus = "备份未完成，稍后重试" }
+                else { backupMessage = "本次同步未完成，请稍后重试。" }
             }
         }
     }

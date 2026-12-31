@@ -75,6 +75,28 @@ test('private remarks and automatic rankings respect friendship, calendar bounda
   assert.equal((await act(b,'list')).board.length,1)
 })
 
+test('two offline sessions replayed after reconnect score only once in each competition', async t=>{
+  let now=Date.UTC(2026,11,28)
+  const {a,b,c,act,sync,connect}=await setup(t,()=>now)
+  const link=await connect(a,b)
+  const links=[link,await connect(a,c)]
+  const invite=(await act(a,'invite',{link})).people.find(p=>p.link===link).challenge
+  await act(b,'join',{link,round:invite.round})
+  const [race]=(await act(a,'createRace',{links})).races
+  await act(b,'joinRace',{round:race.round})
+  await act(a,'startRace',{round:race.round})
+  const sessions=[workout(now,10),workout(now+60000,10)]
+  now+=120000
+  await sync(a,...sessions)
+  const replay=await sync(a,...sessions.toReversed())
+  assert.equal(replay.workouts.length,2)
+  const {people,races}=await act(a,'list')
+  const duel=people.find(p=>p.link===link).challenge
+  assert.equal(duel.mine,20)
+  assert.equal(duel.myDays[0],20)
+  assert.equal(races[0].members.find(m=>m.mine).score,20)
+})
+
 test('four players can join, score and settle on the same clock',async t=>{
   let now=Date.UTC(2027,0,1)
   const {a,b,c,d,act,sync,connect}=await setup(t,()=>now)

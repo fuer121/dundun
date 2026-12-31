@@ -25,7 +25,8 @@ final class WorkoutController: NSObject, ObservableObject {
     private let profileStore = MotionProfileStore()
     @Published private var profile: MotionProfile?
     @Published private(set) var profileUnavailable = false
-    private var startedAt = Date()
+    private(set) var context: WorkoutContext?
+    private var accessObserver: AnyCancellable?
     private var accumulated: TimeInterval = 0
     private var segmentStart: TimeInterval = 0
     private var lastFrame: TimeInterval = 0
@@ -41,7 +42,9 @@ final class WorkoutController: NSObject, ObservableObject {
     private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
     var hasProfile: Bool { profile != nil }
     var confidence: Double? { detected == 0 ? nil : score / Double(detected) }
-    var dailyProgress: DailyProgress { store.dailyProgress(on: startedAt, current: count) }
+    var canReview: Bool {
+        context?.canReview(ownership: store.ownership, canTrain: store.canTrain) == true
+    }
 
     #if DEBUG
     private struct Trace: Encodable {
@@ -101,6 +104,12 @@ final class WorkoutController: NSObject, ObservableObject {
     init(store: WorkoutStore) {
         self.store = store
         super.init()
+        accessObserver = store.$ownership.combineLatest(store.$canTrain).sink { [weak self] ownership, allowed in
+            guard let self, let context = self.context,
+                  !context.canReview(ownership: ownership, canTrain: allowed) else { return }
+            // Stop capture even if the view is inactive. Only the original account can review.
+            self.finish()
+        }
         refreshProfile()
     }
 
@@ -125,6 +134,7 @@ final class WorkoutController: NSObject, ObservableObject {
         begin(calibrating: calibrating)
         #else
         let ticket = identifier
+        let identity = store.ownership.changes.last
         guard HKHealthStore.isHealthDataAvailable(), motion.isDeviceMotionAvailable else {
             fail("未找到可用的体能训练或动作传感器。")
             return
@@ -136,7 +146,7 @@ final class WorkoutController: NSObject, ObservableObject {
                     try await health.requestAuthorization(toShare: [type], read: [])
                 }
                 guard ticket == identifier, stage == .preparing else { return }
-                guard store.canTrain else { discard(); return }
+                guard store.canTrain, store.ownership.changes.last == identity else { discard(); return }
                 guard health.authorizationStatus(for: type) == .sharingAuthorized else {
                     fail("请在健康权限中允许蹲蹲使用体能训练，再试一次。")
                     return
@@ -157,6 +167,11 @@ final class WorkoutController: NSObject, ObservableObject {
     }
 
     private func begin(calibrating: Bool) {
+        if !calibrating {
+            context = WorkoutContext(id: identifier, startedAt: .now, ownership: store.ownership,
+                                     goal: store.dailyGoal, archive: store.archive)
+            guard context != nil else { fail("请先连接手机核对账户和时间。"); return }
+        }
         count = 0
         detected = 0
         score = 0
@@ -168,7 +183,6 @@ final class WorkoutController: NSObject, ObservableObject {
         rejections.removeAll()
         elapsed = 0
         accumulated = 0
-        startedAt = Date()
         stage = calibrating ? .calibration : .training
         sample()
     }
@@ -265,7 +279,7 @@ final class WorkoutController: NSObject, ObservableObject {
                 detected += 1
                 count = detected
                 score += confidence
-                celebration = dailyProgress.completion
+                celebration = context?.progress(current: count).completion
                 WKInterfaceDevice.current().play(celebration == nil ? .click : .success)
             } else {
                 hint = "已记录，再做 \(3 - progress) 次"
@@ -292,7 +306,7 @@ final class WorkoutController: NSObject, ObservableObject {
     }
 
     func resume() {
-        guard stage == .paused else { return }
+        guard stage == .paused, canReview else { return }
         workout?.resume()
         stage = .training
         sample()
@@ -305,12 +319,15 @@ final class WorkoutController: NSObject, ObservableObject {
         stage = .review
     }
 
-    func adjust(_ delta: Int) { count = min(99_999, max(0, count + delta)) }
+    func adjust(_ delta: Int) {
+        guard stage == .review, canReview else { return }
+        count = min(99_999, max(0, count + delta))
+    }
 
-    func record() -> Workout? {
-        guard stage == .review, count > 0 else { return nil }
-        return Workout(id: identifier, startedAt: startedAt, duration: elapsed, count: count,
-                       detected: detected, confidence: confidence)
+    func save() {
+        guard stage == .review, let context, canReview, count > 0 else { return }
+        let record = context.record(count: count, detected: detected, confidence: confidence, duration: elapsed)
+        if store.save(record, identity: context.identity) { discard() }
     }
 
     func discard() {
@@ -318,6 +335,7 @@ final class WorkoutController: NSObject, ObservableObject {
         trace = nil
         #endif
         identifier = UUID()
+        context = nil
         stop()
         stage = .home
     }
