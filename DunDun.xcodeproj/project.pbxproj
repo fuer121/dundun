@@ -25,6 +25,7 @@
 		57C2F6BB641E6CEF7E9F9819 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5B21361C8F8B86CE95BE1C6 /* Dashboard.swift */; };
 		635E2F29FA82191D64F3D616 /* MotionDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79E368CA14360ADEC76A75B7 /* MotionDetector.swift */; };
 		68B40E561D1A2B7CA1B83D3F /* AccountArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3D40A49B08DBE2122FFB857 /* AccountArchive.swift */; };
+		69EF9B856D818E60429EF9C5 /* WorkoutHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 297E7CEF26856CA7800F0558 /* WorkoutHealth.swift */; };
 		6AACC342FEECF0A5FEAE66FC /* TrainingCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85A3A3E5151B6D43F5BD165C /* TrainingCalendar.swift */; };
 		6C5D7BEF598F204ECBD9D897 /* RaceScores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4451374A68661541538A740F /* RaceScores.swift */; };
 		6CF9E7162804CC138B2102E1 /* FriendRoster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 390947B055356043635B6726 /* FriendRoster.swift */; };
@@ -34,6 +35,7 @@
 		8ACB9B976CF3F61BA67FBE2B /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59672B8B4735CEB980240E6C /* WorkoutStore.swift */; };
 		8B971F55B0B5F1CE31D03A0C /* WorkoutBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87989459D80A32C44B013BF1 /* WorkoutBackup.swift */; };
 		8DE67D57D2F20335447FDC2A /* RaceSettlement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32EBB4B21D54FB4DE50FC822 /* RaceSettlement.swift */; };
+		8E405E37F02E6E072EF4FD37 /* WorkoutHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 297E7CEF26856CA7800F0558 /* WorkoutHealth.swift */; };
 		985EEC5B8620ACCF2CA85634 /* WorkoutController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F5A824DACB0413AB89CEC2F /* WorkoutController.swift */; };
 		B409571E3C9F82823F6293DE /* MotionDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79E368CA14360ADEC76A75B7 /* MotionDetector.swift */; };
 		B966C3EC5576AE87DD454CA8 /* Accounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34F26B42A3CD7DE061064EB9 /* Accounts.swift */; };
@@ -79,6 +81,7 @@
 		10523EA0E4F78EC9CD4B1F8C /* WorkoutArchiveFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutArchiveFile.swift; sourceTree = "<group>"; };
 		21CC6BC5E4C420F716608F37 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
 		2836489F8F5F9804502A18FA /* DunDun.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = DunDun.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		297E7CEF26856CA7800F0558 /* WorkoutHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutHealth.swift; sourceTree = "<group>"; };
 		32EBB4B21D54FB4DE50FC822 /* RaceSettlement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceSettlement.swift; sourceTree = "<group>"; };
 		34F26B42A3CD7DE061064EB9 /* Accounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts.swift; sourceTree = "<group>"; };
 		390947B055356043635B6726 /* FriendRoster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendRoster.swift; sourceTree = "<group>"; };
@@ -133,6 +136,7 @@
 				10523EA0E4F78EC9CD4B1F8C /* WorkoutArchiveFile.swift */,
 				87989459D80A32C44B013BF1 /* WorkoutBackup.swift */,
 				4B6653AB71018D7D9C82548A /* WorkoutDelivery.swift */,
+				297E7CEF26856CA7800F0558 /* WorkoutHealth.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -323,6 +327,7 @@
 				F194A0182E62B10F60690D68 /* WorkoutArchiveFile.swift in Sources */,
 				144DD2C7BE6353871CD85E36 /* WorkoutBackup.swift in Sources */,
 				86247102E6AE1861D7B4F292 /* WorkoutDelivery.swift in Sources */,
+				69EF9B856D818E60429EF9C5 /* WorkoutHealth.swift in Sources */,
 				76440CF08F03A22A37140556 /* WorkoutStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -340,6 +345,7 @@
 				8B971F55B0B5F1CE31D03A0C /* WorkoutBackup.swift in Sources */,
 				985EEC5B8620ACCF2CA85634 /* WorkoutController.swift in Sources */,
 				D64E01FE7EF5BACC0A8A7AD8 /* WorkoutDelivery.swift in Sources */,
+				8E405E37F02E6E072EF4FD37 /* WorkoutHealth.swift in Sources */,
 				8ACB9B976CF3F61BA67FBE2B /* WorkoutStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

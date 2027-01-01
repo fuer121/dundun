@@ -7,13 +7,16 @@ struct WorkoutArchive: Codable {
     var accounts: AccountArchive?
     // Watch-only metadata; older records still use the phone's timeline.
     var identities: [UUID: Ownership.Change]?
+    // Only the watch archive contains this journal. Neither Workout nor its delivery carries it.
+    var healthWrites: [UUID: HealthWrite]?
 
     /// Only publish a new snapshot after the workout, identity and pending ID are durable together.
-    func saveForDelivery(_ workout: Workout, identity: Ownership.Change, commit: (Self) -> Bool) -> Bool {
+    func saveForDelivery(_ workout: Workout, identity: Ownership.Change, health: HealthWrite? = nil,
+                         commit: (Self) -> Bool) -> WatchSaveResult {
         guard workout.isValid, !identity.owner.isEmpty, identity.owner != "deleted",
-              identity.start <= workout.startedAt else { return false }
+              identity.start <= workout.startedAt else { return .failed }
         if let existing = workouts.first(where: { $0.id == workout.id }) {
-            return existing == workout && identities?[workout.id] == identity
+            return existing == workout && identities?[workout.id] == identity ? .duplicate : .failed
         }
         var next = self
         if next.identities == nil { next.identities = [:] }
@@ -21,6 +24,26 @@ struct WorkoutArchive: Codable {
         next.workouts.append(workout)
         next.workouts.sort { $0.startedAt > $1.startedAt }
         next.pending.insert(workout.id)
+        if let health {
+            if next.healthWrites == nil { next.healthWrites = [:] }
+            next.healthWrites?[workout.id] = health
+        }
+        return commit(next) ? .inserted : .failed
+    }
+
+    func healthIDs(_ state: HealthWrite, owner: String) -> Set<UUID> {
+        guard let healthWrites, !owner.isEmpty else { return [] }
+        return Set(healthWrites.compactMap { id, value in
+            value == state && identities?[id]?.owner == owner ? id : nil
+        })
+    }
+
+    /// Merge into the latest snapshot: a phone receipt or another save may have arrived meanwhile.
+    func resolveHealth(_ ids: Set<UUID>, as outcome: HealthWrite, commit: (Self) -> Bool) -> Bool {
+        let unresolved = ids.filter { healthWrites?[$0] == .unconfirmed }
+        guard !unresolved.isEmpty, outcome != .unconfirmed else { return true }
+        var next = self
+        for id in unresolved { next.healthWrites?[id] = outcome }
         return commit(next)
     }
 

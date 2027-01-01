@@ -27,8 +27,7 @@ final class WorkoutController: NSObject, ObservableObject {
     @Published private(set) var profileUnavailable = false
     private(set) var context: WorkoutContext?
     private var accessObserver: AnyCancellable?
-    private var accumulated: TimeInterval = 0
-    private var segmentStart: TimeInterval = 0
+    private var timing: WorkoutTiming?
     private var lastFrame: TimeInterval = 0
     private var identifier = UUID()
     private var timer: Task<Void, Never>?
@@ -157,7 +156,6 @@ final class WorkoutController: NSObject, ObservableObject {
                 let session = try HKWorkoutSession(healthStore: health, configuration: config)
                 session.delegate = self
                 workout = session
-                session.startActivity(with: Date())
                 begin(calibrating: calibrating)
             } catch {
                 if ticket == identifier { fail("无法开始体能训练，请检查健康授权或结束其他训练。") }
@@ -167,11 +165,14 @@ final class WorkoutController: NSObject, ObservableObject {
     }
 
     private func begin(calibrating: Bool) {
+        let start = Date.now
         if !calibrating {
-            context = WorkoutContext(id: identifier, startedAt: .now, ownership: store.ownership,
+            context = WorkoutContext(id: identifier, startedAt: start, ownership: store.ownership,
                                      goal: store.dailyGoal, archive: store.archive)
             guard context != nil else { fail("请先连接手机核对账户和时间。"); return }
+            timing = WorkoutTiming(start: start, uptime: uptime)
         }
+        workout?.startActivity(with: start)
         count = 0
         detected = 0
         score = 0
@@ -182,7 +183,6 @@ final class WorkoutController: NSObject, ObservableObject {
         sawMovement = false
         rejections.removeAll()
         elapsed = 0
-        accumulated = 0
         stage = calibrating ? .calibration : .training
         sample()
     }
@@ -198,8 +198,7 @@ final class WorkoutController: NSObject, ObservableObject {
         motionStatus = "等待传感器"
         hint = "双手贴胸，起身后稍停"
         let ticket = generation
-        segmentStart = uptime
-        lastFrame = segmentStart
+        lastFrame = uptime
         #if DEBUG && targetEnvironment(simulator)
         timer = Task {
             var frame = 0
@@ -239,7 +238,7 @@ final class WorkoutController: NSObject, ObservableObject {
     private func tick() {
         guard stage == .training || stage == .calibration else { return }
         if uptime - lastFrame > 5 { fail("动作信号中断，请检查运动与健身权限。") }
-        else if stage == .training { elapsed = accumulated + uptime - segmentStart }
+        else if stage == .training { elapsed = timing?.elapsed(at: uptime) ?? 0 }
     }
 
     private func consume(_ frame: MotionSample) {
@@ -299,8 +298,8 @@ final class WorkoutController: NSObject, ObservableObject {
     }
 
     private func pauseCapture() {
-        accumulated += uptime - segmentStart
-        elapsed = accumulated
+        timing?.pause(at: uptime)
+        elapsed = timing?.elapsed(at: uptime) ?? 0
         stopSampling()
         stage = .paused
     }
@@ -308,13 +307,19 @@ final class WorkoutController: NSObject, ObservableObject {
     func resume() {
         guard stage == .paused, canReview else { return }
         workout?.resume()
+        resumeCapture()
+    }
+
+    private func resumeCapture() {
+        timing?.resume(at: uptime)
         stage = .training
         sample()
     }
 
     func finish() {
         guard stage == .training || stage == .paused else { return }
-        if stage == .training { elapsed = accumulated + uptime - segmentStart }
+        timing?.finish(at: uptime)
+        elapsed = timing?.elapsed(at: uptime) ?? 0
         stop()
         stage = .review
     }
@@ -327,15 +332,18 @@ final class WorkoutController: NSObject, ObservableObject {
     func save() {
         guard stage == .review, let context, canReview, count > 0 else { return }
         let record = context.record(count: count, detected: detected, confidence: confidence, duration: elapsed)
-        if store.save(record, identity: context.identity) { discard() }
+        if store.save(record, identity: context.identity) != .failed { reset() }
     }
 
-    func discard() {
+    func discard() { reset() }
+
+    private func reset() {
         #if DEBUG
         trace = nil
         #endif
         identifier = UUID()
         context = nil
+        timing = nil
         stop()
         stage = .home
     }
@@ -370,8 +378,7 @@ extension WorkoutController: HKWorkoutSessionDelegate {
             if state == .paused, stage == .training { pauseCapture() }
             if state == .paused, stage == .calibration { fail("校准被中断，请重新开始。") }
             if state == .running, oldState == .paused, stage == .paused {
-                stage = .training
-                sample()
+                resumeCapture()
             }
         }
     }

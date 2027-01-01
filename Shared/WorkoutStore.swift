@@ -196,16 +196,23 @@ final class WorkoutStore: NSObject, ObservableObject {
     }
     #else
     @discardableResult
-    func save(_ workout: Workout, identity: Ownership.Change) -> Bool {
+    func save(_ workout: Workout, identity: Ownership.Change, health: HealthWrite? = nil) -> WatchSaveResult {
         guard workout.isValid else {
             errorMessage = "训练数据无效，请检查次数和时长。"
-            return false
+            return .failed
         }
         if !loaded { load() }
-        guard loaded, identity.owner == ownership.active, canTrain else { return false }
-        guard archive.saveForDelivery(workout, identity: identity, commit: persist) else { return false }
-        refresh()
-        return true
+        guard loaded, identity.owner == ownership.active, canTrain else { return .failed }
+        let result = archive.saveForDelivery(workout, identity: identity, health: health, commit: persist)
+        if result != .failed { refresh() }
+        return result
+    }
+
+    func resolveHealth(_ ids: Set<UUID>, as outcome: HealthWrite) {
+        guard loaded else { return }
+        if !archive.resolveHealth(ids, as: outcome, commit: persist) {
+            errorMessage = "蹲蹲已保存，暂时无法更新健康写入状态。"
+        }
     }
     #endif
 
