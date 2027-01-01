@@ -258,14 +258,15 @@ final class WorkoutStore: NSObject, ObservableObject {
     }
     #else
     @discardableResult
-    func save(_ workout: Workout, identity: Ownership.Change, health: HealthWrite? = nil) -> WatchSaveResult {
+    func save(_ workout: Workout, identity: Ownership.Change, health: HealthWrite? = nil,
+              pauses: [DateInterval]) -> WatchSaveResult {
         guard workout.isValid else {
             errorMessage = "训练数据无效，请检查次数和时长。"
             return .failed
         }
         if !loaded { load() }
         guard loaded, identity.owner == ownership.active, canTrain else { return .failed }
-        let result = archive.saveForDelivery(workout, identity: identity, health: health, commit: persist)
+        let result = archive.saveForDelivery(workout, identity: identity, health: health, pauses: pauses, commit: persist)
         if result != .failed { refresh() }
         return result
     }

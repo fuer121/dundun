@@ -246,7 +246,7 @@ private struct WatchHome: View {
                 HStack {
                     Text(session.elapsed.clockText).monospacedDigit().font(.caption.bold())
                     Spacer(minLength: 4)
-                    Text(paused ? "已暂停" : session.motionStatus).font(.caption2)
+                    Text(paused ? "计数已暂停" : session.motionStatus).font(.caption2)
                 }.lineLimit(1).minimumScaleFactor(0.65)
                 Text("\(currentSet) / \(goal.repsPerSet)")
                     .font(.result(50))

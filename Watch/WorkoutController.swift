@@ -32,6 +32,9 @@ final class WorkoutController: NSObject, ObservableObject {
     private var lastFrame: TimeInterval = 0
     private var identifier = UUID()
     private var timer: Task<Void, Never>?
+    #if DEBUG && targetEnvironment(simulator)
+    private var simulatedMotion: Task<Void, Never>?
+    #endif
     private var generation = 0
     private var sawFrame = false
     private var sawReady = false
@@ -39,7 +42,9 @@ final class WorkoutController: NSObject, ObservableObject {
     private var rejections: [String: Int] = [:]
     private var detected = 0
     private var score = 0.0
-    private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    // Count rest even when the display sleeps. Never use a timer tick count as duration.
+    private let clockOrigin = ContinuousClock.now
+    private var uptime: TimeInterval { clockOrigin.duration(to: .now) / .seconds(1) }
     var hasProfile: Bool { profile != nil }
     var confidence: Double? { detected == 0 ? nil : score / Double(detected) }
     var canReview: Bool {
@@ -176,6 +181,7 @@ final class WorkoutController: NSObject, ObservableObject {
 
     private func begin(calibrating: Bool, choice: HealthChoice? = nil) {
         let start = Date.now
+        let origin = uptime
         if !calibrating {
             context = WorkoutContext(id: identifier, startedAt: start, ownership: store.ownership,
                                      goal: store.dailyGoal, archive: store.archive)
@@ -184,7 +190,7 @@ final class WorkoutController: NSObject, ObservableObject {
                 authorized: health.authorizationStatus(for: .workoutType()) == .sharingAuthorized) {
                 capture = HealthWorkout(health: health, session: workout, context: context, choice: choice)
             }
-            timing = WorkoutTiming(start: start, uptime: uptime)
+            timing = WorkoutTiming(start: start, uptime: origin)
         }
         workout?.startActivity(with: start)
         count = 0
@@ -199,6 +205,13 @@ final class WorkoutController: NSObject, ObservableObject {
         elapsed = 0
         stage = calibrating ? .calibration : .training
         sample()
+        // One clock per session. Only motion sampling restarts after a pause.
+        timer = Task { [weak self] in
+            while !Task.isCancelled, self != nil {
+                self?.tick()
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
     }
 
     private func sample() {
@@ -214,7 +227,7 @@ final class WorkoutController: NSObject, ObservableObject {
         let ticket = generation
         lastFrame = uptime
         #if DEBUG && targetEnvironment(simulator)
-        timer = Task {
+        simulatedMotion = Task {
             var frame = 0
             while !Task.isCancelled, generation == ticket {
                 let i = frame % 140
@@ -222,7 +235,6 @@ final class WorkoutController: NSObject, ObservableObject {
                 consume(.fromWatch(timestamp: Double(frame) / 50, userAcceleration: SIMD3(0, 0, z),
                                    gravity: SIMD3(0, 0, -1), rotationRate: .zero))
                 frame += 1
-                if frame % 10 == 0 { tick() }
                 try? await Task.sleep(for: .milliseconds(20))
             }
         }
@@ -240,22 +252,20 @@ final class WorkoutController: NSObject, ObservableObject {
                                         gravity: SIMD3(g.x, g.y, g.z), rotationRate: SIMD3(r.x, r.y, r.z)))
             }
         }
-        timer = Task {
-            while !Task.isCancelled, generation == ticket {
-                tick()
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-        }
         #endif
     }
 
     private func tick() {
-        guard stage == .training || stage == .calibration else { return }
-        if uptime - lastFrame > 5 { fail("动作信号中断，请检查运动与健身权限。") }
-        else if stage == .training { elapsed = timing?.elapsed(at: uptime) ?? 0 }
+        let now = uptime
+        if (stage == .training || stage == .calibration), now - lastFrame > 5 {
+            fail("动作信号中断，请检查运动与健身权限。")
+        } else if stage == .training || stage == .paused {
+            elapsed = timing?.elapsed(at: now) ?? 0
+        }
     }
 
     private func consume(_ frame: MotionSample) {
+        guard stage == .training || stage == .calibration else { return }
         lastFrame = uptime
         let event = detector.ingest(frame)
         #if DEBUG
@@ -348,10 +358,11 @@ final class WorkoutController: NSObject, ObservableObject {
     }
 
     func save() {
-        guard stage == .review, let context, canReview, count > 0 else { return }
+        guard stage == .review, let context, let timing, canReview, count > 0 else { return }
         let record = context.record(count: count, detected: detected, confidence: confidence, duration: elapsed)
         let requested = capture?.isEnabled(in: store) == true
-        switch store.save(record, identity: context.identity, health: requested ? .unconfirmed : nil) {
+        switch store.save(record, identity: context.identity, health: requested ? .unconfirmed : nil,
+                          pauses: timing.pauses) {
         case .failed: return // Keep the ended builder for a local retry or explicit discard.
         case .inserted where requested: capture?.commit(health: health, store: store)
         case .inserted, .duplicate: capture?.discard()
@@ -380,12 +391,16 @@ final class WorkoutController: NSObject, ObservableObject {
         celebration = nil
         generation += 1
         motion.stopDeviceMotionUpdates()
-        timer?.cancel()
-        timer = nil
+        #if DEBUG && targetEnvironment(simulator)
+        simulatedMotion?.cancel()
+        simulatedMotion = nil
+        #endif
         isDown = false
     }
 
     private func stop() {
+        timer?.cancel()
+        timer = nil
         stopSampling()
         workout?.end()
         workout = nil

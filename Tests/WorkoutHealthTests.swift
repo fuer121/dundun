@@ -31,20 +31,74 @@ final class WorkoutHealthTests: XCTestCase {
         XCTAssertFalse(on.permitsWrite(for: .init(start: date, owner: "B"), current: on, authorized: true))
     }
 
+    func testRestAdvancesTheClockButReviewAndSavingDoNot() throws {
+        var timing = WorkoutTiming(start: date, uptime: 100)
+        timing.pause(at: 110)
+        XCTAssertEqual(timing.elapsed(at: 110), 10)
+        XCTAssertEqual(timing.elapsed(at: 130), 30)
+        timing.resume(at: 130)
+        timing.finish(at: 140)
+        XCTAssertEqual(timing.end, date.addingTimeInterval(40))
+        XCTAssertEqual(timing.elapsed(at: 160).clockText, "00:40")
+        XCTAssertEqual(timing.pauses, [DateInterval(start: date.addingTimeInterval(10), duration: 20)])
+
+        let ownership = Ownership(changes: [owner])
+        let context = try XCTUnwrap(WorkoutContext(startedAt: date, ownership: ownership, goal: .standard,
+                                                   archive: WorkoutArchive()))
+        let saved = context.record(count: 3, detected: 2, confidence: nil, duration: timing.elapsed(at: 160))
+        for health: HealthWrite? in [nil, .unconfirmed] {
+            var archive = WorkoutArchive()
+            func commit(_ next: WorkoutArchive) -> Bool { archive = next; return true }
+            XCTAssertEqual(archive.saveForDelivery(saved, identity: owner, health: health, pauses: timing.pauses,
+                                                   commit: commit), .inserted)
+            XCTAssertTrue(archive.acknowledge(saved.id, commit: commit))
+            archive = try JSONDecoder().decode(WorkoutArchive.self, from: JSONEncoder().encode(archive))
+            XCTAssertEqual(archive.saveForDelivery(saved, identity: owner, health: .unconfirmed, commit: commit), .duplicate)
+            XCTAssertEqual(archive.workouts, [saved])
+            XCTAssertEqual(archive.healthWrites?[saved.id], health)
+            XCTAssertEqual(archive.pauses(for: saved.id, ownership: ownership), timing.pauses)
+            var switched = ownership
+            switched.select("B", at: date.addingTimeInterval(50))
+            XCTAssertNil(archive.pauses(for: saved.id, ownership: switched))
+
+            let packet = try WorkoutDelivery(saved, identity: owner).packet()
+            let received = try XCTUnwrap(WorkoutDelivery(packet: packet)).workout
+            XCTAssertEqual(received.duration, 40)
+            XCTAssertEqual(received.count, 3)
+            XCTAssertEqual(received.detected, 2)
+            XCTAssertEqual(Set(packet.keys), ["workout", "identity", "id"])
+        }
+    }
+
     func testTwoPausesEndingWhilePausedAndWaitingForReview() {
         var timing = WorkoutTiming(start: date, uptime: 100)
         timing.pause(at: 110)
         timing.pause(at: 115) // late session callback
-        XCTAssertEqual(timing.elapsed(at: 120), 10)
+        XCTAssertEqual(timing.elapsed(at: 120), 20)
         timing.resume(at: 130)
         timing.resume(at: 131)
         timing.pause(at: 150)
         timing.finish(at: 160)
+        timing.resume(at: 180)
+        timing.pause(at: 200)
         timing.finish(at: 220)
         XCTAssertEqual(timing.end, date.addingTimeInterval(60))
-        XCTAssertEqual(timing.elapsed(at: 260), 30)
+        XCTAssertEqual(timing.elapsed(at: 260), 60)
         XCTAssertEqual(timing.pauses, [DateInterval(start: date.addingTimeInterval(10), duration: 20),
                                        DateInterval(start: date.addingTimeInterval(50), duration: 10)])
+    }
+
+    func testLegacyDurationIsNotRecalculatedOrGivenRestDataOnNewSave() throws {
+        let old = record
+        let legacy = WorkoutArchive(workouts: [old], identities: [old.id: owner])
+        let data = try JSONEncoder().encode(legacy)
+        var archive = try JSONDecoder().decode(WorkoutArchive.self, from: data)
+        let new = record
+        XCTAssertEqual(archive.saveForDelivery(new, identity: owner) { archive = $0; return true }, .inserted)
+        XCTAssertEqual(archive.workouts.first { $0.id == old.id }, old)
+        let ownership = Ownership(changes: [owner])
+        XCTAssertNil(archive.pauses(for: old.id, ownership: ownership))
+        XCTAssertEqual(archive.pauses(for: new.id, ownership: ownership), [])
     }
 
     func testBuild7ArchiveAndSkippedOrFailedSavesNeverQueueHealth() throws {

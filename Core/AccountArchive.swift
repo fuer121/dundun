@@ -9,10 +9,20 @@ struct WorkoutArchive: Codable {
     var identities: [UUID: Ownership.Change]?
     // Only the watch archive contains this journal. Neither Workout nor its delivery carries it.
     var healthWrites: [UUID: HealthWrite]?
+    // Watch only, including when Health is disabled. No entry for older workouts.
+    private(set) var pauseIntervals: [UUID: [DateInterval]]?
+
+    func pauses(for id: UUID, ownership: Ownership) -> [DateInterval]? {
+        guard !ownership.active.isEmpty, ownership.active != "deleted",
+              identities?[id]?.owner == ownership.active,
+              let workout = workouts.first(where: { $0.id == id }),
+              !needsReview(workout, ownership) else { return nil }
+        return pauseIntervals?[id]
+    }
 
     /// Only publish a new snapshot after the workout, identity and pending ID are durable together.
     func saveForDelivery(_ workout: Workout, identity: Ownership.Change, health: HealthWrite? = nil,
-                         commit: (Self) -> Bool) -> WatchSaveResult {
+                         pauses: [DateInterval] = [], commit: (Self) -> Bool) -> WatchSaveResult {
         guard workout.isValid, !identity.owner.isEmpty, identity.owner != "deleted",
               identity.start <= workout.startedAt else { return .failed }
         if let existing = workouts.first(where: { $0.id == workout.id }) {
@@ -21,6 +31,8 @@ struct WorkoutArchive: Codable {
         var next = self
         if next.identities == nil { next.identities = [:] }
         next.identities?[workout.id] = identity
+        if next.pauseIntervals == nil { next.pauseIntervals = [:] }
+        next.pauseIntervals?[workout.id] = pauses
         next.workouts.append(workout)
         next.workouts.sort { $0.startedAt > $1.startedAt }
         next.pending.insert(workout.id)

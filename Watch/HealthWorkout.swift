@@ -19,7 +19,8 @@ final class HealthWorkout: NSObject, HKWorkoutSessionDelegate {
         self.context = context
         let builder = session.associatedWorkoutBuilder()
         self.builder = builder
-        // Only add our own paired pause/resume events; collecting automatic ones too would double them.
+        // Session pauses control collection. Builder pause/resume events would subtract rest
+        // from the saved duration, so record our rest intervals as tagged segments instead.
         builder.shouldCollectWorkoutEvents = false
         let source = HKLiveWorkoutDataSource(healthStore: health, workoutConfiguration: session.workoutConfiguration)
         for type in source.typesToCollect.subtracting(Self.readings) { source.disableCollection(for: type) }
@@ -47,13 +48,13 @@ final class HealthWorkout: NSObject, HKWorkoutSessionDelegate {
                 }
             }
             try await started.value
-            let events = timing.pauses.flatMap { interval in
-                [HKWorkoutEvent(type: .pause, dateInterval: DateInterval(start: interval.start, duration: 0), metadata: nil),
-                 HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: interval.end, duration: 0), metadata: nil)]
+            let events = timing.pauses.map { interval in
+                HKWorkoutEvent(type: .segment, dateInterval: interval, metadata: [HealthWrite.restSegmentKey: 1])
             }
             if !events.isEmpty { try await builder.addWorkoutEvents(events) }
             try await builder.addMetadata([HKMetadataKeySyncIdentifier: HealthWrite.syncIdentifier(context.id),
-                                           HKMetadataKeySyncVersion: 1])
+                                           HKMetadataKeySyncVersion: 1,
+                                           HealthWrite.pauseCountKey: events.count])
             try await builder.endCollection(at: end)
         }
     }

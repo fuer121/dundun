@@ -37,7 +37,6 @@ struct WorkoutTiming {
     let start: Date
     private let origin: TimeInterval
     private var pausedAt: TimeInterval?
-    private var pausedDuration: TimeInterval = 0
     private(set) var pauses: [DateInterval] = []
     private(set) var end: Date?
 
@@ -47,8 +46,8 @@ struct WorkoutTiming {
     }
 
     func elapsed(at uptime: TimeInterval) -> TimeInterval {
-        let offset = end?.timeIntervalSince(start) ?? ((pausedAt ?? uptime) - origin)
-        return max(0, offset - pausedDuration)
+        // Rest is part of the session. Only entering review stops the clock.
+        end?.timeIntervalSince(start) ?? max(0, uptime - origin)
     }
 
     mutating func pause(at uptime: TimeInterval) {
@@ -60,16 +59,15 @@ struct WorkoutTiming {
         guard end == nil, let pausedAt else { return }
         self.pausedAt = nil
         guard uptime > pausedAt else { return }
-        let duration = uptime - pausedAt
-        pauses.append(DateInterval(start: start.addingTimeInterval(pausedAt - origin), duration: duration))
-        pausedDuration += duration
+        pauses.append(DateInterval(start: start.addingTimeInterval(pausedAt - origin),
+                                   end: start.addingTimeInterval(uptime - origin)))
     }
 
     mutating func finish(at uptime: TimeInterval) {
         guard end == nil else { return }
-        // Pair a trailing pause with a resume at the exact end (no further active time).
+        // Close a trailing rest without resuming motion collection.
         resume(at: uptime)
-        end = start.addingTimeInterval(uptime - origin)
+        end = start.addingTimeInterval(elapsed(at: uptime))
     }
 }
 
@@ -78,6 +76,9 @@ enum HealthWrite: String, Codable {
     case unconfirmed, saved, failed
 
     static func syncIdentifier(_ id: UUID) -> String { "dundun.squat.\(id.uuidString)" }
+    // A count of zero distinguishes an uninterrupted session from missing legacy metadata.
+    static let pauseCountKey = "app.dundun.squats.pauseCountV1"
+    static let restSegmentKey = "app.dundun.squats.restV1"
 }
 
 enum WatchSaveResult {

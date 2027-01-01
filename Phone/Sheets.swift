@@ -211,8 +211,8 @@ private struct GuideContent: View {
             GuideStep(1, "在手表上打开「蹲蹲」", "点「首次校准」，允许使用运动数据和体能训练会话，放下手腕也能计数。")
             GuideStep(2, "站稳，双手贴近胸前", "双脚与肩同宽，臀部向后坐，膝盖朝向脚尖。脚跟着地，避免挥臂。")
             GuideStep(3, "做 3 次深蹲", "每次起身后稍停。手表学习动作幅度和节奏，无法判断膝盖和背部姿势。校准不计入训练。")
-            GuideStep(4, "可选：连接 Apple 健康", "直接开练即可跳过。之后可在「我的」或训练详情开启。手表收到选择后，在开练时按提示授权。每次确认保存对应一场训练，暂停和核对不计时。")
-            GuideStep(5, "开始训练，结束后核对", "每计一次，手表会轻触提醒。结束后可用加减按钮修正次数。每保存一次算一场，同一天的次数可以跨场凑成一组。")
+            GuideStep(4, "可选：连接 Apple 健康", "直接开练即可跳过。之后可在「我的」或训练详情开启。手表收到选择后，在开练时按提示授权。每次确认保存对应一场训练。")
+            GuideStep(5, "开始训练，结束后核对", "每计一次，手表会轻触提醒。暂停时继续计时，停止计数。点结束就停止计时，核对和等待保存不计入。可用加减按钮修正次数，同一天可跨场凑组。")
             GuideStep(6, "查看保存状态", "离线时先存手表，重连后自动传到手机。手表显示「手机已收」后，可在手机训练详情查看云端备份状态。")
         }
     }
@@ -269,7 +269,7 @@ struct SessionDetail: View {
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         Color.black.frame(width: 1)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("训练时长").font(.caption.bold())
+                            Text("训练总时长").font(.caption.bold())
                             Text(workout.duration.clockText).font(.result(30)).lineLimit(1).minimumScaleFactor(0.55)
                             CodeLabel(workout.duration >= 3600 ? "H / MIN / SEC" : "MIN / SEC")
                         }.frame(maxWidth: .infinity, alignment: .leading)
