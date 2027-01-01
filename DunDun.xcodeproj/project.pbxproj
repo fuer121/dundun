@@ -31,6 +31,7 @@
 		6CF9E7162804CC138B2102E1 /* FriendRoster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 390947B055356043635B6726 /* FriendRoster.swift */; };
 		76440CF08F03A22A37140556 /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59672B8B4735CEB980240E6C /* WorkoutStore.swift */; };
 		7BCE2DBB6F54605265163584 /* FriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC984C2D1739599B06118615 /* FriendsView.swift */; };
+		7CCEB7DA26DA9914F0F63176 /* HealthWorkout.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAE1E00B0EC624E03D57D1BD /* HealthWorkout.swift */; };
 		86247102E6AE1861D7B4F292 /* WorkoutDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B6653AB71018D7D9C82548A /* WorkoutDelivery.swift */; };
 		8ACB9B976CF3F61BA67FBE2B /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59672B8B4735CEB980240E6C /* WorkoutStore.swift */; };
 		8B971F55B0B5F1CE31D03A0C /* WorkoutBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87989459D80A32C44B013BF1 /* WorkoutBackup.swift */; };
@@ -109,6 +110,7 @@
 		C5B21361C8F8B86CE95BE1C6 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		C866921667F14C7F31F0FC70 /* WechatBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WechatBridge.h; sourceTree = "<group>"; };
 		D0CA9AA5140DDD1B7A278750 /* DunDun.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DunDun.entitlements; sourceTree = "<group>"; };
+		DAE1E00B0EC624E03D57D1BD /* HealthWorkout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthWorkout.swift; sourceTree = "<group>"; };
 		DC984C2D1739599B06118615 /* FriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsView.swift; sourceTree = "<group>"; };
 		FA000A3C07B3E32E1472D1CA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FA5C6021E760367B80780CAA /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
@@ -155,6 +157,7 @@
 			children = (
 				FF731FF9F81F04C4B612DE4D /* Assets.xcassets */,
 				D0CA9AA5140DDD1B7A278750 /* DunDun.entitlements */,
+				DAE1E00B0EC624E03D57D1BD /* HealthWorkout.swift */,
 				4D9932EA6D2A36B8A0BD1F2C /* Info.plist */,
 				8FC70AD2FE599C1FCEC805C7 /* PrivacyInfo.xcprivacy */,
 				C3C8B233304119CD7264D26C /* WatchApp.swift */,
@@ -337,6 +340,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				68B40E561D1A2B7CA1B83D3F /* AccountArchive.swift in Sources */,
+				7CCEB7DA26DA9914F0F63176 /* HealthWorkout.swift in Sources */,
 				B409571E3C9F82823F6293DE /* MotionDetector.swift in Sources */,
 				254E3F670122B31425A1E4CC /* Palette.swift in Sources */,
 				4DD929A5C638FEAAB592CFC9 /* WatchApp.swift in Sources */,
@@ -368,8 +372,8 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/DunDun.entitlements;
 				DEVELOPMENT_TEAM = 4669854YF9;
 				INFOPLIST_FILE = Watch/Info.plist;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "蹲蹲使用体能训练会话的运行状态，在你放下手腕时保持深蹲计数。不会读取历史训练、心率或其他健康记录。";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "蹲蹲使用体能训练会话，在放下手腕时持续计数。训练记录默认保存在本机，开启云备份后会同步训练摘要。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "开启按场保存后，蹲蹲读取本场心率和活动能量，并按编号核对自己写入的训练，不导入其他运动。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "校准和深蹲计数需要体能训练会话，以便垂腕时继续计数。只有另行开启按场保存后，才将确认保存的深蹲写入健康。";
 				INFOPLIST_KEY_NSMotionUsageDescription = "蹲蹲使用腕部动作识别深蹲，原始传感器数据仅在手表上实时处理。";
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = app.dundun.squats;
@@ -503,8 +507,8 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/DunDun.entitlements;
 				DEVELOPMENT_TEAM = 4669854YF9;
 				INFOPLIST_FILE = Watch/Info.plist;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "蹲蹲使用体能训练会话的运行状态，在你放下手腕时保持深蹲计数。不会读取历史训练、心率或其他健康记录。";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "蹲蹲使用体能训练会话，在放下手腕时持续计数。训练记录默认保存在本机，开启云备份后会同步训练摘要。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "开启按场保存后，蹲蹲读取本场心率和活动能量，并按编号核对自己写入的训练，不导入其他运动。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "校准和深蹲计数需要体能训练会话，以便垂腕时继续计数。只有另行开启按场保存后，才将确认保存的深蹲写入健康。";
 				INFOPLIST_KEY_NSMotionUsageDescription = "蹲蹲使用腕部动作识别深蹲，原始传感器数据仅在手表上实时处理。";
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = app.dundun.squats;

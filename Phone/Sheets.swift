@@ -15,6 +15,7 @@ struct SettingsView: View {
                 VStack(spacing: 0) {
                     let goal = store.dailyGoal
                     Button(action: editGoal) { MenuRow(title: "每日目标", value: "\(goal.sets) 组 × \(goal.repsPerSet) 次") }
+                    HealthChoiceRow()
                     NavigationLink { WatchInstallGuide() } label: { MenuRow(title: "手表安装指南", value: store.status.rawValue) }
                     NavigationLink { GuideContent() } label: { MenuRow(title: "深蹲计数指南") }
                     NavigationLink {
@@ -29,6 +30,26 @@ struct SettingsView: View {
                     }
                 }
             }.padding(Spacing.page)
+        }
+    }
+}
+
+private struct HealthChoiceRow: View {
+    @EnvironmentObject private var store: WorkoutStore
+    @State private var showOptions = false
+    private var enabled: Bool { store.healthChoice?.enabled == true }
+
+    var body: some View {
+        Button { showOptions = true } label: {
+            MenuRow(title: enabled ? "Apple 健康" : "连接 Apple 健康", value: enabled ? "已选择开启" : "")
+        }
+        .confirmationDialog("按场保存到 Apple 健康", isPresented: $showOptions, titleVisibility: .visible) {
+            Button(enabled ? "关闭按场保存" : "连接 Apple 健康") { store.setHealthEnabled(!enabled) }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(enabled
+                 ? "设置在手表收到后生效。打开手表端核对「体能训练」权限。关闭后保留已写入的训练，仍可正常计数。"
+                 : "手表收到设置并获准后，从下一场起，每次确认保存都会写入一场训练，可在「健身」回看。心率与活动能量按授权采集。不补写以前的记录。")
         }
     }
 }
@@ -190,8 +211,9 @@ private struct GuideContent: View {
             GuideStep(1, "在手表上打开「蹲蹲」", "点「首次校准」，允许使用运动数据和体能训练会话，放下手腕也能计数。")
             GuideStep(2, "站稳，双手贴近胸前", "双脚与肩同宽，臀部向后坐，膝盖朝向脚尖。脚跟着地，避免挥臂。")
             GuideStep(3, "做 3 次深蹲", "每次起身后稍停。手表学习动作幅度和节奏，无法判断膝盖和背部姿势。校准不计入训练。")
-            GuideStep(4, "开始训练，结束后核对", "每计一次，手表会轻触提醒。结束后可用加减按钮修正次数。每保存一次算一场，同一天的次数可以跨场凑成一组。")
-            GuideStep(5, "查看保存状态", "离线时先存手表，重连后自动传到手机。手表显示「手机已收」后，可在手机训练详情查看云端备份状态。")
+            GuideStep(4, "可选：连接 Apple 健康", "直接开练即可跳过。之后可在「我的」或训练详情开启。手表收到选择后，在开练时按提示授权。每次确认保存对应一场训练，暂停和核对不计时。")
+            GuideStep(5, "开始训练，结束后核对", "每计一次，手表会轻触提醒。结束后可用加减按钮修正次数。每保存一次算一场，同一天的次数可以跨场凑成一组。")
+            GuideStep(6, "查看保存状态", "离线时先存手表，重连后自动传到手机。手表显示「手机已收」后，可在手机训练详情查看云端备份状态。")
         }
     }
 }
@@ -260,6 +282,7 @@ struct SessionDetail: View {
                     Serial(value: workout.id.uuidString)
                 }.padding(16).foregroundStyle(Color.canvas).background(Color.stock)
                 Note("备份不代表已计分。比赛成绩以竞赛页为准。")
+                HealthChoiceRow()
                 if workout.confidence != nil {
                     Note("一致性反映手腕动作与校准时的接近程度，不代表计数准确率或姿势评分。")
                 }

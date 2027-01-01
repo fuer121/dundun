@@ -7,7 +7,19 @@ struct HealthChoice: Codable, Equatable {
     let enabled: Bool
     let changedAt: Date
 
-    func supersedes(_ previous: HealthChoice?, for activeOwner: String) -> Bool {
+    var packetData: Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try? encoder.encode(self)
+    }
+
+    static func received(_ data: Data?, for activeOwner: String, replacing previous: HealthChoice?) -> HealthChoice? {
+        guard let data, let choice = try? JSONDecoder().decode(Self.self, from: data),
+              choice.supersedes(previous, for: activeOwner) else { return nil }
+        return choice
+    }
+
+    private func supersedes(_ previous: HealthChoice?, for activeOwner: String) -> Bool {
         guard owner == activeOwner, !owner.isEmpty, owner != "deleted" else { return false }
         guard let previous else { return true }
         // A simultaneous opt-out wins. Replaying a setting doesn't start a new authorization flow.

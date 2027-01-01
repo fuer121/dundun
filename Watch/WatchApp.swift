@@ -10,6 +10,9 @@ struct WatchApp: App {
         WindowGroup {
             WatchHome(session: controller, store: store)
                 .environment(\.locale, Locale(identifier: "zh_CN"))
+                .task(id: phase) {
+                    if phase == .active { await controller.reconcileHealth() }
+                }
                 .onChange(of: phase) { _, phase in
                     if phase == .active {
                         controller.refreshProfile()
@@ -30,6 +33,8 @@ private struct WatchHome: View {
     private let accent = Color.volt
     @State private var instructions = false
     @State private var confirmDiscard = false
+    @State private var confirmDisconnect = false
+    @AppStorage("skippedHealthIntro") private var skippedHealthIntro = false
 
     var body: some View {
         Group {
@@ -108,6 +113,10 @@ private struct WatchHome: View {
                 }.font(.subheadline)
             }
         }
+        .alert("关闭健康保存？", isPresented: $confirmDisconnect) {
+            Button("关闭", role: .destructive) { store.setHealthEnabled(false) }
+            Button("取消", role: .cancel) {}
+        } message: { Text("保留已写入的训练。可在 iPhone 的「我的」中重新开启。") }
         .alert("放弃本次训练？", isPresented: $confirmDiscard) {
             Button("放弃", role: .destructive, action: session.discard)
             Button("取消", role: .cancel) {}
@@ -135,6 +144,14 @@ private struct WatchHome: View {
                 } else if delivery.pending == 0 && delivery.received > 0 {
                     Text("手机已收 · 累计 \(delivery.received) 场")
                         .font(.caption2).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.75)
+                }
+                let pendingHealth = store.archive.healthIDs(.unconfirmed, owner: store.ownership.active).count
+                let failedHealth = store.archive.healthIDs(.failed, owner: store.ownership.active).count
+                if pendingHealth > 0 {
+                    Text("蹲蹲已保存 · \(pendingHealth) 场健康写入待确认").font(.caption2)
+                }
+                if failedHealth > 0 {
+                    Text("蹲蹲已保存 · \(failedHealth) 场未写入健康").font(.caption2)
                 }
                 VStack(spacing: 8) {
                     if session.hasProfile {
@@ -165,7 +182,23 @@ private struct WatchHome: View {
     }
 
     private var startButton: some View {
-        primary(store.dailyProgress(on: today).goalReached ? "继续深蹲" : "开始深蹲", action: session.start)
+        let introduce = store.healthChoice == nil && !skippedHealthIntro
+        let title = store.dailyProgress(on: today).goalReached ? "继续深蹲" : "开始深蹲"
+        return VStack(spacing: 8) {
+            primary(title) {
+                if introduce { skippedHealthIntro = true }
+                session.start()
+            }
+            if introduce {
+                HealthIntroduction {
+                    store.setHealthEnabled(true)
+                    session.start()
+                }
+            } else if store.healthChoice?.enabled == true {
+                Button("健康按场保存 · 关闭") { confirmDisconnect = true }
+                    .font(.caption2).foregroundStyle(Color.muted)
+            }
+        }
     }
 
     private var todayScore: some View {
@@ -298,6 +331,22 @@ private struct WatchHome: View {
     private func primary(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action).buttonStyle(PillStyle(fill: accent))
     }
+}
+
+private struct HealthIntroduction: View {
+    let connect: () -> Void
+    var body: some View {
+        VStack(spacing: 6) {
+            Button("连接 Apple 健康并开练", action: connect)
+                .font(.footnote.bold()).foregroundStyle(Color.volt)
+            Text("可选。保存后可在「健身」回看本场，按授权采集心率和活动能量。直接开练即可跳过。")
+                .font(.caption2).foregroundStyle(Color.muted)
+        }
+    }
+}
+
+#Preview("首次正式训练") {
+    HealthIntroduction {}.multilineTextAlignment(.center).buttonStyle(.plain)
 }
 
 private struct SetCelebration: View {
