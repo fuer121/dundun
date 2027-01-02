@@ -46,7 +46,13 @@ private struct WatchHome: View {
                     Text("打开蹲蹲并完善个人资料，连接手表后即可训练。")
                         .font(.footnote).foregroundStyle(Color.muted)
                 }
-            case .home: home
+            case .home:
+                if let result = session.result, result.owner == store.ownership.active {
+                    let day = Calendar.current.isDate(result.startedAt, inSameDayAs: today) ? "今日" : "开练日"
+                    ScrollView {
+                        WatchResultView(result: result, day: day) { session.dismissResult(result.id) }
+                    }
+                } else { home }
             case .preparing:
                 VStack(spacing: 12) {
                     ProgressView("准备中…")
@@ -73,7 +79,7 @@ private struct WatchHome: View {
                     let progress = context.progress(current: session.count)
                     let day = Calendar.current.isDate(context.startedAt, inSameDayAs: today) ? "今日" : "开练日"
                     if session.stage == .review { review(progress, day: day) }
-                    else { training(progress, day: day) }
+                    else { training(context, day: day) }
                 } else {
                     ScrollView {
                         VStack(spacing: 10) {
@@ -237,52 +243,22 @@ private struct WatchHome: View {
         }
     }
 
-    private func training(_ progress: DailyProgress, day: String) -> some View {
+    private func training(_ context: WorkoutContext, day: String) -> some View {
         let paused = session.stage == .paused
-        let goal = progress.goal
-        let currentSet = progress.repsInSet
         return ScrollView {
-            VStack(spacing: Spacing.inline) {
-                HStack {
-                    Text(session.elapsed.clockText).monospacedDigit().font(.caption.bold())
-                    Spacer(minLength: 4)
-                    Text(paused ? "计数已暂停" : session.motionStatus).font(.caption2)
-                }.lineLimit(1).minimumScaleFactor(0.65)
-                Text("\(currentSet) / \(goal.repsPerSet)")
-                    .font(.result(50))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.45)
-                    .contentTransition(.numericText())
-                    .animation(reduceMotion ? nil : .snappy, value: session.count)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityLabel("本组 \(currentSet) 次，共 \(goal.repsPerSet) 次")
-                    .overlay {
-                        if let celebration = session.celebration, celebration == progress.completion {
-                            SetCelebration(completion: celebration, day: day)
-                                .id(celebration)
-                                .task {
-                                    do { try await Task.sleep(for: .seconds(celebration == .dailyGoal ? 2.4 : 1.6)) }
-                                    catch { return }
-                                    session.celebration = nil
-                                }
+            WatchTrainingView(context: context, count: session.count, elapsed: session.elapsed,
+                              motionStatus: session.motionStatus, paused: paused, day: day,
+                              readings: session.readings, togglePause: paused ? session.resume : session.pause,
+                              finish: session.finish) {
+                if let celebration = session.celebration,
+                   celebration == context.progress(current: session.count).completion {
+                    SetCelebration(completion: celebration, day: day)
+                        .id(celebration)
+                        .task {
+                            do { try await Task.sleep(for: .seconds(celebration == .dailyGoal ? 2.4 : 1.6)) }
+                            catch { return }
+                            session.celebration = nil
                         }
-                    }
-                HStack(spacing: 3) {
-                    if progress.goalReached {
-                        Image(systemName: "checkmark.circle.fill").accessibilityLabel("\(day)目标完成")
-                    }
-                    Text("\(day) \(progress.total) / \(goal.total) · \(progress.completedSets) / \(goal.sets) 组")
-                }
-                .font(.caption2).foregroundStyle(progress.goalReached ? Color.ink : .muted)
-                .lineLimit(1).minimumScaleFactor(0.65)
-                HStack(spacing: 8) {
-                    Button(action: paused ? session.resume : session.pause) {
-                        Image(systemName: paused ? "play.fill" : "pause.fill")
-                    }.buttonStyle(PillStyle(fill: accent)).accessibilityLabel(paused ? "继续" : "暂停")
-                    Button(action: session.finish) {
-                        Image(systemName: "stop.fill")
-                    }.buttonStyle(PillStyle()).accessibilityLabel("结束并核对")
                 }
             }
         }

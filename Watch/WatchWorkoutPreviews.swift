@@ -30,6 +30,7 @@ struct WatchTrainingPreview: View {
     private let energy: Double?
     private let playback: Bool
     @State private var seconds = 0
+    @State private var moving = 0
     @State private var paused: Bool
     @State private var reviewing = false
 
@@ -45,10 +46,10 @@ struct WatchTrainingPreview: View {
     }
 
     var body: some View {
-        let count = count + seconds / 3
+        let count = count + moving / 3
         let elapsed = elapsed + Double(seconds)
         let readings = WatchWorkoutReadings(workoutID: context.id, heartRate: heart,
-                                            activeKilocalories: energy.map { $0 + Double(seconds) / 10 })
+                                            activeKilocalories: energy.map { $0 + Double(moving) / 10 })
         if reviewing {
             Text("核对本场 \(count) 次 · \(elapsed.clockText)")
         } else {
@@ -56,12 +57,13 @@ struct WatchTrainingPreview: View {
                               paused: paused, day: "今日", readings: readings,
                               togglePause: { paused.toggle() }, finish: { reviewing = true }) { EmptyView() }
                 .padding(.horizontal, 6)
-                .task(id: paused) {
-                    guard playback, !paused else { return }
+                .task {
+                    guard playback else { return }
                     while seconds < 30 {
                         do { try await Task.sleep(for: .seconds(1)) }
                         catch { return }
                         seconds += 1
+                        if !paused { moving += 1 }
                     }
                 }
         }

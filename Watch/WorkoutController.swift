@@ -17,6 +17,16 @@ final class WorkoutController: NSObject, ObservableObject {
     @Published private(set) var hint = ""
     @Published var celebration: DailyProgress.Completion?
     @Published var errorMessage: String?
+    @Published private var latestReadings: WatchWorkoutReadings?
+    @Published private(set) var result: WatchWorkoutResult?
+    var readings: WatchWorkoutReadings? {
+        guard canReview, capture?.isEnabled(in: store) == true else { return nil }
+        return latestReadings
+    }
+
+    func dismissResult(_ id: UUID) {
+        if result?.id == id { result = nil }
+    }
 
     private let health = HKHealthStore()
     private let motion = CMMotionManager()
@@ -110,8 +120,13 @@ final class WorkoutController: NSObject, ObservableObject {
         self.store = store
         super.init()
         accessObserver = store.$ownership.combineLatest(store.$canTrain).sink { [weak self] ownership, allowed in
-            guard let self, let context = self.context,
+            guard let self else { return }
+            if let result = self.result, !allowed || result.owner != ownership.active {
+                self.result = nil
+            }
+            guard let context = self.context,
                   !context.canReview(ownership: ownership, canTrain: allowed) else { return }
+            self.latestReadings = nil
             // Stop capture even if the view is inactive. Only the original account can review.
             self.finish()
         }
@@ -138,6 +153,7 @@ final class WorkoutController: NSObject, ObservableObject {
     private func prepare(calibrating: Bool) {
         guard store.canTrain, stage == .home || stage == .calibrated else { return }
         stage = .preparing
+        result = nil
         identifier = UUID()
         #if DEBUG && targetEnvironment(simulator)
         begin(calibrating: calibrating)
@@ -189,6 +205,12 @@ final class WorkoutController: NSObject, ObservableObject {
             if let choice, let workout, choice.permitsWrite(for: context.identity, current: store.healthChoice,
                 authorized: health.authorizationStatus(for: .workoutType()) == .sharingAuthorized) {
                 capture = HealthWorkout(health: health, session: workout, context: context, choice: choice)
+                capture?.onReadings = { [weak self] source, snapshot in
+                    guard let self, self.stage == .training, self.capture === source,
+                          self.context?.id == snapshot.workoutID, self.canReview,
+                          source.isEnabled(in: self.store), self.latestReadings != snapshot else { return }
+                    self.latestReadings = snapshot
+                }
             }
             timing = WorkoutTiming(start: start, uptime: origin)
         }
@@ -364,8 +386,11 @@ final class WorkoutController: NSObject, ObservableObject {
         switch store.save(record, identity: context.identity, health: requested ? .unconfirmed : nil,
                           pauses: timing.pauses) {
         case .failed: return // Keep the ended builder for a local retry or explicit discard.
-        case .inserted where requested: capture?.commit(health: health, store: store)
-        case .inserted, .duplicate: capture?.discard()
+        case .inserted:
+            result = WatchWorkoutResult(context: context, record: record, readings: readings)
+            if requested { capture?.commit(health: health, store: store) }
+            else { capture?.discard() }
+        case .duplicate: capture?.discard()
         }
         reset()
     }
@@ -381,6 +406,7 @@ final class WorkoutController: NSObject, ObservableObject {
         #endif
         identifier = UUID()
         context = nil
+        latestReadings = nil
         capture = nil
         timing = nil
         stop()

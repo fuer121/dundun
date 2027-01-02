@@ -2,7 +2,7 @@ import Foundation
 
 /// One builder's latest statistics, in beats per minute and cumulative active kcal.
 /// Display only: neither these readings nor the result belong in the workout archive.
-struct WatchWorkoutReadings {
+struct WatchWorkoutReadings: Equatable {
     let workoutID: UUID
     let heartRate: Double?
     let activeKilocalories: Double?

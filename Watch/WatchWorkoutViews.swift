@@ -20,7 +20,7 @@ struct WatchTrainingView<Celebration: View>: View {
             HStack {
                 Text(elapsed.clockText).monospacedDigit().font(.caption.bold())
                 Spacer(minLength: 4)
-                Text(paused ? "已暂停" : motionStatus).font(.caption2)
+                Text(paused ? "计数已暂停" : motionStatus).font(.caption2)
                     .foregroundStyle(paused ? Color.volt : .muted)
             }
             .lineLimit(1).minimumScaleFactor(0.65)

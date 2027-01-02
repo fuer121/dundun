@@ -12,6 +12,7 @@ final class HealthWorkout: NSObject, HKWorkoutSessionDelegate {
     private let context: WorkoutContext
     private let started: Task<Void, Error>
     private var ended: Task<Void, Error>?
+    var onReadings: ((HealthWorkout, WatchWorkoutReadings) -> Void)?
 
     init(health: HKHealthStore, session: HKWorkoutSession, context: WorkoutContext, choice: HealthChoice) {
         self.session = session
@@ -27,11 +28,16 @@ final class HealthWorkout: NSObject, HKWorkoutSessionDelegate {
         for type in Self.readings.subtracting(source.typesToCollect) { source.enableCollection(for: type, predicate: nil) }
         builder.dataSource = source
         started = Task { try await builder.beginCollection(at: context.startedAt) }
+        super.init()
+        // The collection task inherits MainActor and cannot start until init returns.
+        builder.delegate = self
     }
 
     /// End collection when entering review. This does not save an HKWorkout.
     func end(_ timing: WorkoutTiming) {
         guard ended == nil, let end = timing.end else { return }
+        onReadings = nil
+        builder.delegate = nil
         session.delegate = self
         ended = Task {
             defer { session.end() }
@@ -129,5 +135,24 @@ final class HealthWorkout: NSObject, HKWorkoutSessionDelegate {
             return byKey[key]
         }
         store.resolveHealth(Set(matched), as: .saved)
+    }
+}
+
+extension HealthWorkout: HKLiveWorkoutBuilderDelegate {
+    nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
+
+    nonisolated func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder,
+                                    didCollectDataOf collectedTypes: Set<HKSampleType>) {
+        Task { @MainActor [weak self] in
+            guard let self, let onReadings, ended == nil else { return }
+            // Statistics are for this entire builder, even if only one type just changed.
+            let heart = builder.statistics(for: HKQuantityType(.heartRate))
+            let energy = builder.statistics(for: HKQuantityType(.activeEnergyBurned))
+            let bpm = HKUnit.count().unitDivided(by: .minute())
+            onReadings(self, WatchWorkoutReadings(workoutID: context.id,
+                heartRate: heart?.mostRecentQuantity()?.doubleValue(for: bpm),
+                activeKilocalories: energy?.sumQuantity()?.doubleValue(for: .kilocalorie()),
+                averageHeartRate: heart?.averageQuantity()?.doubleValue(for: bpm)))
+        }
     }
 }

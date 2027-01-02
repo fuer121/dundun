@@ -57,6 +57,21 @@ final class WatchWorkoutResultTests: XCTestCase {
         XCTAssertEqual(result.duration, 65)
     }
 
+    func testResultIncludesRestButNotReviewEvenWhenFinishingPaused() throws {
+        for finishPaused in [false, true] {
+            let context = try session()
+            var clock = WorkoutTiming(start: context.startedAt, uptime: 100)
+            clock.pause(at: 110)
+            if !finishPaused { clock.resume(at: 130) }
+            clock.finish(at: 140)
+            let record = context.record(count: 10, detected: 9, confidence: nil, duration: clock.elapsed(at: 160))
+            let result = try XCTUnwrap(WatchWorkoutResult(context: context, record: record, readings: nil))
+            XCTAssertEqual(result.duration, 40)
+            XCTAssertEqual(result.progress.current, 10)
+            XCTAssertEqual(clock.pauses.first?.duration, finishPaused ? 30 : 20)
+        }
+    }
+
     func testShortSessionNeedsNoReadingsAndMissingValuesStayIndependent() throws {
         let context = try session()
         let record = context.record(count: 1, detected: 0, confidence: nil, duration: 2)
