@@ -64,6 +64,45 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'DunDunWatch'):
                 r.verify_archive(self.root, '1.0', 7)
 
+    def test_only_matching_post_upload_distribution_is_accepted(self):
+        archive = self.root / 'app.xcarchive'
+        archive.mkdir()
+        info = archive / 'Info.plist'
+        data = dict(ApplicationProperties=dict(Team='4669854YF9'), Name='DunDun')
+        info.write_bytes(plistlib.dumps(data))
+        app = archive / 'app'
+        app.write_bytes(b'original')
+        record = dict(client=self.sha, version='1.0', build=7, upload='uploaded',
+                      archiveSHA256=r.archive_digest(archive))
+        path = self.root / 'release.json'
+        entry = dict(teamID='4669854YF9', uploadedBuildNumber='7', adamId='6853138454',
+                     task='distribute', destination='upload', uploadDestination='App Store',
+                     uploadEvent=dict(state='warnings', errors=[]))
+
+        def load(entries, **changes):
+            r.save(path, record)
+            info.write_bytes(plistlib.dumps(data | changes | dict(Distributions=entries)))
+            with patch.object(r, 'version_at', return_value='1.0'), \
+                    patch.object(r, 'verify_archive', return_value=r.archive_digest(archive)):
+                return r.load_record(path, archive, '1.0', 7)
+
+        self.assertEqual(load([entry]), record)
+        self.assertEqual(plistlib.loads(info.read_bytes())['Distributions'], [entry])
+        for entries in [[], [entry, entry], [entry | dict(uploadedBuildNumber='8')],
+                        [entry | dict(adamId='0')], [entry | dict(uploadEvent=dict(state='errors'))]]:
+            with self.assertRaises(ValueError):
+                load(entries)
+        with self.assertRaises(ValueError):
+            load([entry], Name='modified')
+        for state in ('archived', 'unknown'):
+            record['upload'] = state
+            with self.assertRaises(ValueError):
+                load([entry])
+        record['upload'] = 'processed'
+        app.write_bytes(b'modified')
+        with self.assertRaises(ValueError):
+            load([entry])
+
     def test_upload_preserves_build_and_requires_confirmation_to_tag(self):
         path = self.root / 'release.json'
         record = dict(client=self.sha, upload='archived')
