@@ -21,9 +21,9 @@ final class WorkoutDeliveryTests: XCTestCase {
         let workout = record()
         func write(_ next: WorkoutArchive) -> Bool { (try? watch.write(next)) != nil }
         let empty = try watch.read()
-        XCTAssertFalse(empty.saveForDelivery(workout, identity: identity) { _ in false })
+        XCTAssertEqual(empty.saveForDelivery(workout, identity: identity) { _ in false }, .failed)
         XCTAssertTrue(try watch.read().workouts.isEmpty)
-        XCTAssertTrue(empty.saveForDelivery(workout, identity: identity, commit: write))
+        XCTAssertEqual(empty.saveForDelivery(workout, identity: identity, commit: write), .inserted)
         let pending = try watch.read()
         XCTAssertEqual(pending.workouts, [workout])
         XCTAssertEqual(pending.identities?[workout.id], identity)
@@ -35,9 +35,9 @@ final class WorkoutDeliveryTests: XCTestCase {
         XCTAssertEqual(done.workouts, [workout])
         func unexpectedWrite(_ next: WorkoutArchive) -> Bool { XCTFail("Must not rewrite the archive"); return false }
         XCTAssertTrue(done.acknowledge(workout.id, commit: unexpectedWrite))
-        XCTAssertTrue(done.saveForDelivery(workout, identity: identity, commit: unexpectedWrite))
-        XCTAssertFalse(done.saveForDelivery(record(id: workout.id, count: 11), identity: identity, commit: unexpectedWrite))
-        XCTAssertFalse(done.saveForDelivery(workout, identity: .init(start: start, owner: "B"), commit: unexpectedWrite))
+        XCTAssertEqual(done.saveForDelivery(workout, identity: identity, commit: unexpectedWrite), .duplicate)
+        XCTAssertEqual(done.saveForDelivery(record(id: workout.id, count: 11), identity: identity, commit: unexpectedWrite), .failed)
+        XCTAssertEqual(done.saveForDelivery(workout, identity: .init(start: start, owner: "B"), commit: unexpectedWrite), .failed)
     }
 
     func testUnreadableArchiveIsNotAFirstLaunch() throws {
@@ -56,9 +56,9 @@ final class WorkoutDeliveryTests: XCTestCase {
         accounts.ownership.select("A", at: start)
         try phone.write(WorkoutArchive(accounts: accounts))
         for workout in [record(), record(after: 120)] {
-            XCTAssertTrue(try watch.read().saveForDelivery(workout, identity: identity) {
+            XCTAssertEqual(try watch.read().saveForDelivery(workout, identity: identity) {
                 (try? watch.write($0)) != nil
-            })
+            }, .inserted)
         }
 
         var writes = 0, backupRequests = 0
