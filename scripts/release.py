@@ -111,12 +111,35 @@ def verify_archive(archive, version, build):
                     '正式服务或 Apple 登录配置不符')
         else:
             require(ent['com.apple.developer.healthkit'] is True, '缺少 HealthKit 权限')
+    return archive_digest(archive)
+
+
+def archive_digest(archive, *, original_info=None):
     digest = hashlib.sha256()
     for path in sorted(archive.rglob('*')):
         if path.is_file():
             digest.update(str(path.relative_to(archive)).encode() + b'\0')
-            digest.update(hashlib.sha256(path.read_bytes()).digest())
+            data = original_info if original_info is not None and path == archive / 'Info.plist' else path.read_bytes()
+            digest.update(hashlib.sha256(data).digest())
     return digest.hexdigest()
+
+
+def digest_before_distribution(archive, build):
+    """Xcode records a successful upload in the archive envelope. Never edit the archive."""
+    info = plistlib.loads((archive / 'Info.plist').read_bytes())
+    entries = info.pop('Distributions', None)
+    require(isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict),
+            '归档内容发生变化，未找到唯一分发记录')
+    entry = entries[0]
+    event = entry.get('uploadEvent')
+    require(entry.get('destination') == 'upload' and entry.get('uploadDestination') == 'App Store'
+            and entry.get('task') == 'distribute' and str(entry.get('adamId')) == '6853138454'
+            and entry.get('teamID') == info['ApplicationProperties']['Team'] == '4669854YF9'
+            and str(entry.get('uploadedBuildNumber')) == str(build)
+            and isinstance(event, dict) and not event.get('errors')
+            and event.get('state') in ('success', 'succeeded', 'warnings'),
+            '归档分发记录与本次上传不一致')
+    return archive_digest(archive, original_info=plistlib.dumps(info))
 
 
 def save(path, record):
@@ -202,6 +225,8 @@ def load_record(path, archive, version, build):
         require(record['upload'] == 'processed' and record['server'] == sha
                 and 'Upload succeeded.' in (path.parent / 'upload.log').read_text(), '历史发布证据不足')
     else:
+        if digest != record['archiveSHA256'] and record['upload'] in ('uploaded', 'processed'):
+            digest = digest_before_distribution(archive, build)
         require(record['archiveSHA256'] == digest, '归档内容发生变化')
     return record
 

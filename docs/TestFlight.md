@@ -43,6 +43,8 @@ python3 scripts/release.py upload 7 --apple-latest 6
 
 ### 4. Apple 处理完成后打标签
 
+Xcode 上传后可能在归档顶层 `Info.plist` 增加 `Distributions`。仅在已确认上传且唯一分发记录与应用、团队、构建号及上传结果匹配时，脚本才在内存中去除该字段，按原指纹复核整个归档。无需改动归档；其他内容不符时停止。
+
 在 App Store Connect 核对实际版本与构建号、处理结果，确认无误后执行（`--processed` 是人工确认）。
 
 ```sh
