@@ -55,6 +55,43 @@ final class WorkoutStore: NSObject, ObservableObject {
     }()
     private(set) var loaded = false
     private var settingsChangedAt: Date
+    @Published private var healthChoices = (try? JSONDecoder().decode([String: HealthChoice].self,
+        from: UserDefaults.standard.data(forKey: "healthChoices") ?? Data())) ?? [:]
+
+    private var activeOwner: String {
+        #if os(iOS)
+        accounts.ownership.active
+        #else
+        ownership.active
+        #endif
+    }
+    var healthChoice: HealthChoice? { healthChoices[activeOwner] }
+
+    func setHealthEnabled(_ enabled: Bool) {
+        guard !activeOwner.isEmpty, activeOwner != "deleted" else { return }
+        let date = max(.now, (healthChoice?.changedAt ?? .distantPast).addingTimeInterval(0.001))
+        saveChoice(HealthChoice(owner: activeOwner, enabled: enabled, changedAt: date))
+        #if os(iOS)
+        notifyWatch()
+        #else
+        syncChoiceToPhone()
+        #endif
+    }
+
+    private func saveChoice(_ choice: HealthChoice) {
+        healthChoices[choice.owner] = choice
+        UserDefaults.standard.set(try? JSONEncoder().encode(healthChoices), forKey: "healthChoices")
+    }
+
+    // Preferences travel only via the paired device's settings channel, never via a workout or /sync.
+    private func receiveChoice(_ packet: [String: Any]) {
+        guard let choice = HealthChoice.received(packet["healthChoice"] as? Data, for: activeOwner,
+                                               replacing: healthChoice) else { return }
+        saveChoice(choice)
+        #if os(iOS)
+        notifyWatch()
+        #endif
+    }
 
     override init() {
         #if os(iOS)
@@ -76,6 +113,9 @@ final class WorkoutStore: NSObject, ObservableObject {
         let ownershipChanged = accounts.watchOwnership != next.watchOwnership
         let accessChanged = accounts.hasCompletedProfile != next.hasCompletedProfile
         let targetChanged = dailyGoal != next.active.dailyGoal
+        if next.profiles[activeOwner] == nil, healthChoices.removeValue(forKey: activeOwner) != nil {
+            UserDefaults.standard.set(try? JSONEncoder().encode(healthChoices), forKey: "healthChoices")
+        }
         accounts = next
         workouts = next.active.workouts
         if ownershipChanged || targetChanged || accessChanged {
@@ -94,13 +134,16 @@ final class WorkoutStore: NSObject, ObservableObject {
 
     private func syncSettings(to session: WCSession, immediately: Bool) {
         // The latest context survives disconnection. A live message avoids waiting for background delivery.
-        let packet: [String: Any] = [
+        var packet: [String: Any] = [
             "ownership": (try? JSONEncoder().encode(accounts.watchOwnership)) ?? Data(),
             "canTrain": accounts.hasCompletedProfile,
             "settingsChangedAt": settingsChangedAt,
             "goalSets": dailyGoal.sets, "repsPerSet": dailyGoal.repsPerSet
         ]
-        if session.applicationContext["settingsChangedAt"] as? Date != settingsChangedAt {
+        let choice = healthChoice?.packetData
+        packet["healthChoice"] = choice
+        if session.applicationContext["settingsChangedAt"] as? Date != settingsChangedAt
+            || session.applicationContext["healthChoice"] as? Data != choice {
             // If activation changes during the update, the next refresh retries the unsent context.
             try? session.updateApplicationContext(packet)
         }
@@ -109,9 +152,24 @@ final class WorkoutStore: NSObject, ObservableObject {
         }
     }
     #else
+    private func syncChoiceToPhone() {
+        guard WCSession.isSupported(), let data = healthChoice?.packetData else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.applicationContext["healthChoice"] as? Data != data else { return }
+        let packet = ["healthChoice": data]
+        try? session.updateApplicationContext(packet)
+        if session.isReachable { session.sendMessage(packet, replyHandler: nil, errorHandler: nil) }
+    }
+
     private func receiveSettings(_ packet: [String: Any]) {
         // Messages and context updates can arrive out of order, including after relaunch.
-        guard let date = packet["settingsChangedAt"] as? Date, date > settingsChangedAt else { return }
+        guard let date = packet["settingsChangedAt"] as? Date, date >= settingsChangedAt else { return }
+        // Choice revisions are independent of goal and login changes.
+        if date == settingsChangedAt {
+            receiveChoice(packet)
+            syncChoiceToPhone()
+            return
+        }
         let defaults = UserDefaults.standard
         guard let data = packet["ownership"] as? Data,
               let settings = WatchSettings(ownership: data, sets: packet["goalSets"] as? Int,
@@ -132,6 +190,8 @@ final class WorkoutStore: NSObject, ObservableObject {
         defaults.set(dailyGoal.repsPerSet, forKey: "repsPerSet")
         defaults.set(canTrain, forKey: "canTrain")
         defaults.set(date, forKey: "settingsChangedAt")
+        receiveChoice(packet)
+        syncChoiceToPhone()
     }
 
     func handleBackgroundDelivery() async {
@@ -168,11 +228,13 @@ final class WorkoutStore: NSObject, ObservableObject {
         } else if !session.isWatchAppInstalled {
             status = .needsInstall
         } else {
+            receiveChoice(session.receivedApplicationContext)
             syncSettings(to: session, immediately: status != .connected)
             status = session.isReachable ? .connected : .waiting
         }
         #else
         receiveSettings(session.receivedApplicationContext)
+        syncChoiceToPhone()
         for workout in archive.workouts where archive.pending.contains(workout.id) {
             do {
                 let delivery = WorkoutDelivery(workout, identity: archive.identities?[workout.id])
@@ -196,16 +258,24 @@ final class WorkoutStore: NSObject, ObservableObject {
     }
     #else
     @discardableResult
-    func save(_ workout: Workout, identity: Ownership.Change) -> Bool {
+    func save(_ workout: Workout, identity: Ownership.Change, health: HealthWrite? = nil,
+              pauses: [DateInterval]) -> WatchSaveResult {
         guard workout.isValid else {
             errorMessage = "训练数据无效，请检查次数和时长。"
-            return false
+            return .failed
         }
         if !loaded { load() }
-        guard loaded, identity.owner == ownership.active, canTrain else { return false }
-        guard archive.saveForDelivery(workout, identity: identity, commit: persist) else { return false }
-        refresh()
-        return true
+        guard loaded, identity.owner == ownership.active, canTrain else { return .failed }
+        let result = archive.saveForDelivery(workout, identity: identity, health: health, pauses: pauses, commit: persist)
+        if result != .failed { refresh() }
+        return result
+    }
+
+    func resolveHealth(_ ids: Set<UUID>, as outcome: HealthWrite) {
+        guard loaded else { return }
+        if !archive.resolveHealth(ids, as: outcome, commit: persist) {
+            errorMessage = "蹲蹲已保存，暂时无法更新健康写入状态。"
+        }
     }
     #endif
 
@@ -267,6 +337,7 @@ final class WorkoutStore: NSObject, ObservableObject {
 
     nonisolated private func receive(_ packet: [String: Any]) {
         #if os(iOS)
+        if packet["healthChoice"] != nil { Task { @MainActor in receiveChoice(packet) } }
         guard let delivery = WorkoutDelivery(packet: packet) else { return }
         Task { @MainActor in receive(delivery) }
         #else
@@ -308,11 +379,15 @@ extension WorkoutStore: WCSessionDelegate {
         receive(message)
     }
 
-    #if os(watchOS)
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        #if os(watchOS)
         Task { @MainActor in receiveSettings(applicationContext) }
+        #else
+        Task { @MainActor in receiveChoice(applicationContext) }
+        #endif
     }
-    #else
+
+    #if os(iOS)
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
         Task { @MainActor in refresh() }
     }
